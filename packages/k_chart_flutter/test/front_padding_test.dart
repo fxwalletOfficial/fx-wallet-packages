@@ -26,9 +26,12 @@ ChartPainter _painter(List<KLineEntity>? data,
         {double? xFrontPadding,
         double scaleX = 1,
         MainState mainState = MainState.NONE,
+        ChartStyle? style,
+        bool hideGrid = false,
+        bool showNowPrice = true,
         String Function(double value)? dataFormat}) =>
     ChartPainter(
-        style: ChartStyle(),
+        style: style ?? ChartStyle(),
         lines: const [],
         isTrendLine: false,
         selectY: 0.0,
@@ -43,6 +46,8 @@ ChartPainter _painter(List<KLineEntity>? data,
         mainState: mainState,
         volHidden: true,
         secondaryState: SecondaryState.NONE,
+        hideGrid: hideGrid,
+        showNowPrice: showNowPrice,
         dataFormat: dataFormat);
 
 /// Paints [painter] at 380 × 120, which leaves a 78px main chart, and returns
@@ -52,7 +57,37 @@ double _paint(ChartPainter painter) {
   return painter.xFrontPadding;
 }
 
+/// The prices the main chart's axis painted, top first, in equal-row mode.
+List<String> _axisLabels(ChartPainter painter) {
+  final renderer = painter.mMainRenderer;
+  final rows = painter.mMainGridRows;
+  final rowSpace = renderer.chartRect.height / rows;
+  return [
+    for (var i = 0; i <= rows; i++)
+      renderer
+          .format((rows - i) * rowSpace / renderer.scaleY + renderer.minValue)
+  ];
+}
+
 String _wholeNumber(double value) => value.toStringAsFixed(0);
+
+/// Whole thousands as K from 1000 up, two decimals below.
+String _compact(double value) => value >= 1000
+    ? '${(value / 1000).toStringAsFixed(0)}K'
+    : value.toStringAsFixed(2);
+
+/// 60 candles from 1 to 1000 closing at [close], so with [_compact] both ends
+/// of the axis read 1K and 1.00 while prices inside the range are wider.
+List<KLineEntity> _oneToAThousand(double close) => [
+      for (var i = 0; i < 60; i++)
+        KLineEntity.fromCustom(
+            open: 1,
+            close: close,
+            high: 1000,
+            low: 1,
+            vol: 1,
+            time: i * 3600000)
+    ];
 
 void main() {
   group('ChartPainter.measureFrontPadding', () {
@@ -65,16 +100,62 @@ void main() {
       expect(_paint(_painter([_candle(120, 130)], xFrontPadding: 40)), 40);
     });
 
-    test('is the wider of the high and low labels plus the gap', () {
-      String format(double value) =>
-          '\$${value.toStringAsFixed(value < 10 ? 1 : 0)}';
-      final painter =
-          _painter([_candle(9.8, 10), _candle(9.9, 10.5)], dataFormat: format);
+    test('measures the newest close as the now-price label shows it', () {
+      final painter = _painter(_oneToAThousand(999.99),
+          hideGrid: true, dataFormat: _compact);
 
-      // \$9.8 is wider than \$11 (10.5 rounded), so the low price decides.
-      expect(_width(r'$9.8'), greaterThan(_width(r'$11')));
-      expect(_paint(painter), _width(r'$9.8') + 8);
-      expect(painter.measureFrontPadding(gap: 2), _width(r'$9.8') + 2);
+      expect(_width('999.99'), greaterThan(_width('1.00')));
+      expect(_paint(painter), _width('999.99') + 8);
+      expect(painter.measureFrontPadding(gap: 2), _width('999.99') + 2);
+    });
+
+    test(
+        'measures axis prices inside the range, which can be wider than its ends',
+        () {
+      final painter = _painter(_oneToAThousand(1),
+          showNowPrice: false, dataFormat: _compact);
+      final padding = _paint(painter);
+      final labels = _axisLabels(painter);
+
+      expect(labels.first, '1K');
+      expect(labels.last, '1.00');
+      for (final label in labels) {
+        expect(padding, greaterThanOrEqualTo(_width(label) + 8), reason: label);
+      }
+      expect(padding, greaterThan(_width('1.00') + 8));
+    });
+
+    test('keeps the newest candle clear of the right-hand labels at every zoom',
+        () {
+      // The review's case: a 380 × 120 chart with the axis on the right.
+      final style = ChartStyle(
+          main: MainRendererStyle(yAxisAlignment: VerticalTextAlignment.right));
+      for (final scaleX in [0.5, 1.0, 2.0]) {
+        final painter = _painter(_oneToAThousand(999.99),
+            scaleX: scaleX, style: style, dataFormat: _compact);
+        _paint(painter);
+        final newest = painter.data!.length - 1;
+        final candleRight = painter.translateXtoX(painter.getX(newest)) +
+            style.main.candleWidth / 2 * scaleX;
+
+        expect(candleRight, lessThanOrEqualTo(380 - _width('999.99')),
+            reason: 'now-price label at scaleX $scaleX');
+        for (final label in _axisLabels(painter)) {
+          expect(candleRight,
+              lessThanOrEqualTo(380 - style.main.padding.right - _width(label)),
+              reason: '$label at scaleX $scaleX');
+        }
+      }
+    });
+
+    test('measures only the labels the chart paints', () {
+      // Without a formatter the now-price label keeps the first candle's eight
+      // decimals while the axis shows two.
+      final data = [_candle(0.00000561, 0.00000598)];
+
+      expect(_paint(_painter(data)), _width('0.00000598') + 8);
+      expect(_paint(_painter(data, showNowPrice: false)), _width('0.00') + 8);
+      expect(_paint(_painter(data, showNowPrice: false, hideGrid: true)), 8);
     });
 
     test('stays as wide on screen at every zoom', () {

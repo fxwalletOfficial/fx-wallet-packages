@@ -518,15 +518,42 @@ class ChartPainter extends BaseChartPainter {
     if (autoFrontPadding) xFrontPadding = measureFrontPadding();
   }
 
+  /// Even steps [measureFrontPadding] measures the axis at, between the lowest
+  /// and highest price it can label.
+  static const int _axisSamples = 16;
+
   /// Empty room right of the newest candle, in chart pixels, so the price labels
-  /// painted over it do not cover it: the widest axis or now-price label the main
-  /// chart can show for any part of [data], plus [gap], divided by [scaleX] so it
-  /// stays that wide on screen at every zoom. Needs [mMainRect].
-  /// [defaultFrontPadding] when there are no candles.
+  /// painted over it do not cover it: the widest label the main chart paints
+  /// there, plus [gap], divided by [scaleX] so it stays that wide on screen at
+  /// every zoom. Needs [mMainRect]. [defaultFrontPadding] when there are no
+  /// candles.
+  ///
+  /// The now-price label is measured for the newest close, unless
+  /// [showNowPrice] is off. The axis, unless [hideGrid] hides it, can label any
+  /// price in the range the main chart can show for any part of [data], and a
+  /// [dataFormat] that drops zeros or switches units (999.99, then 1K) can make
+  /// a price inside the range wider than either end, so the axis is measured
+  /// at both ends and at even steps between them. A label that is wider only
+  /// for prices between two steps can still be missed.
   double measureFrontPadding({double gap = 8}) {
     final candles = data;
     if (candles == null || candles.isEmpty) return defaultFrontPadding;
 
+    final labels = <String>{
+      if (showNowPrice) format(candles.last.close),
+      if (!hideGrid) ..._axisLabelsToMeasure(candles),
+    };
+    var widest = 0.0;
+    for (final label in labels) {
+      final tp = getTextPainter(label, null);
+      if (tp.width > widest) widest = tp.width;
+      tp.dispose();
+    }
+    return (widest + gap) / scaleX;
+  }
+
+  /// Axis labels for the prices [measureFrontPadding] samples.
+  Iterable<String> _axisLabelsToMeasure(List<KLineEntity> candles) sync* {
     // The prices getMainMaxMinValue can put in the main chart's range.
     var high = candles.first.high;
     var low = candles.first.low;
@@ -556,16 +583,12 @@ class ChartPainter extends BaseChartPainter {
     final contentHeight = mMainRect.height - 2 * MainRenderer.contentPadding;
     if (contentHeight > 0) high += (high - low) * (mMainRect.height / contentHeight - 1);
 
-    var widest = 0.0;
-    for (final value in [high, low]) {
-      // The axis formats with the renderer's format; the now-price label with [format].
-      for (final label in {BaseChartRenderer.formatValue(value, dataFormat: dataFormat), format(value)}) {
-        final tp = getTextPainter(label, null);
-        if (tp.width > widest) widest = tp.width;
-        tp.dispose();
-      }
+    String label(double value) => BaseChartRenderer.formatValue(value, dataFormat: dataFormat);
+    yield label(low);
+    for (var i = 1; i < _axisSamples; i++) {
+      yield label(low + (high - low) * i / _axisSamples);
     }
-    return (widest + gap) / scaleX;
+    yield label(high);
   }
 
   String getDate(int? date) => dateFormat(DateTime.fromMillisecondsSinceEpoch(date ?? DateTime.now().millisecondsSinceEpoch), mFormats);
