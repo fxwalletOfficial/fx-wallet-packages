@@ -1,4 +1,5 @@
 import 'dart:async' show StreamSink;
+import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart';
 
@@ -9,6 +10,7 @@ import 'package:k_chart_flutter/renderer/base_chart_renderer.dart';
 import 'package:k_chart_flutter/renderer/main_renderer.dart';
 import 'package:k_chart_flutter/renderer/secondary_renderer.dart';
 import 'package:k_chart_flutter/renderer/vol_renderer.dart';
+import 'package:k_chart_flutter/utils/axis_layout.dart';
 import 'package:k_chart_flutter/utils/date_format_util.dart';
 import 'package:k_chart_flutter/utils/number_util.dart';
 
@@ -42,6 +44,14 @@ class ChartPainter extends BaseChartPainter {
 
   final String Function(double value)? dataFormat;
 
+  /// Main chart grid rows for this paint: [ChartStyle.gridRows], or fewer when
+  /// the rows are too short for the price labels. See [fitGridRows].
+  int mMainGridRows = 4;
+
+  /// Whether [xFrontPadding] is measured on every paint, because
+  /// [KChartWidget.xFrontPadding] was null. See [measureFrontPadding].
+  final bool autoFrontPadding;
+
   ChartPainter({
     required this.style,
     required this.lines, //For TrendLine
@@ -52,7 +62,7 @@ class ChartPainter extends BaseChartPainter {
     required scrollX,
     required isLongPass,
     required selectX,
-    required xFrontPadding,
+    required double? xFrontPadding,
     isOnTap,
     isTapShowInfoDialog,
     mainState,
@@ -64,7 +74,7 @@ class ChartPainter extends BaseChartPainter {
     this.showNowPrice = true,
     this.maDayList = const [5, 10, 20],
     this.dataFormat
-  }) : super(
+  }) : autoFrontPadding = xFrontPadding == null, super(
     style: style,
     data: data,
     scaleX: scaleX,
@@ -76,7 +86,7 @@ class ChartPainter extends BaseChartPainter {
     mainState: mainState,
     volHidden: volHidden,
     secondaryState: secondaryState,
-    xFrontPadding: xFrontPadding,
+    xFrontPadding: xFrontPadding ?? defaultFrontPadding,
     isLine: isLine
   ) {
     selectPointPaint = Paint()
@@ -95,17 +105,13 @@ class ChartPainter extends BaseChartPainter {
 
   @override
   void initChartRenderer() {
-    mMainRenderer = MainRenderer(
-      chartRect: mMainRect,
-      maxValue: mMainMaxValue,
-      minValue: mMainMinValue,
-      state: mainState,
-      isLine: isLine,
-      style: style.main,
-      scaleX: scaleX,
-      maDayList: maDayList,
-      dataFormat: dataFormat
-    );
+    mMainRenderer = _createMainRenderer(mMainMaxValue, mMainMinValue);
+    mMainGridRows = mGridRows;
+    if (data?.isNotEmpty ?? false) {
+      final label = getTextPainter(format(mMainMaxValue), style.colors.defaultText);
+      mMainGridRows = _fitMainGridRows(label.height);
+      label.dispose();
+    }
     if (mVolRect != null) mVolRenderer = VolRenderer(
       chartRect: mVolRect!,
       maxValue: mVolMaxValue,
@@ -125,6 +131,22 @@ class ChartPainter extends BaseChartPainter {
       );
     }
   }
+
+  MainRenderer _createMainRenderer(double maxValue, double minValue) => MainRenderer(
+    chartRect: mMainRect,
+    maxValue: maxValue,
+    minValue: minValue,
+    state: mainState,
+    isLine: isLine,
+    style: style.main,
+    scaleX: scaleX,
+    maDayList: maDayList,
+    roundTicks: style.roundYAxisTicks,
+    dataFormat: dataFormat
+  );
+
+  /// Main chart grid rows when a price label is [labelHeight] tall. See [mMainGridRows].
+  int _fitMainGridRows(double labelHeight) => fitGridRows(mGridRows, mMainRect.height, labelHeight);
 
   @override
   void drawBg(Canvas canvas, Size size) {
@@ -153,7 +175,7 @@ class ChartPainter extends BaseChartPainter {
   @override
   void drawGrid(canvas) {
     if (!hideGrid) {
-      mMainRenderer.drawGrid(canvas, mGridRows, mGridColumns);
+      mMainRenderer.drawGrid(canvas, mMainGridRows, mGridColumns);
       mVolRenderer?.drawGrid(canvas, mGridRows, mGridColumns);
       mSecondaryRenderer?.drawGrid(canvas, mGridRows, mGridColumns);
     }
@@ -184,7 +206,7 @@ class ChartPainter extends BaseChartPainter {
   @override
   void drawVerticalText(canvas) {
     var textStyle = getTextStyle(style.colors.defaultText);
-    if (!hideGrid) mMainRenderer.drawVerticalText(canvas, textStyle, mGridRows);
+    if (!hideGrid) mMainRenderer.drawVerticalText(canvas, textStyle, mMainGridRows);
 
     mVolRenderer?.drawVerticalText(canvas, textStyle, mGridRows);
     mSecondaryRenderer?.drawVerticalText(canvas, textStyle, mGridRows);
@@ -491,6 +513,77 @@ class ChartPainter extends BaseChartPainter {
 
     final length = (data?.isEmpty ?? true) ? 2 : NumberUtil.getMaxDecimalLength(data!.first.open, data!.first.close, data!.first.high, data!.first.low);
     return value.toStringAsFixed(length);
+  }
+
+  /// k_chart's front padding, also used when there are no candles to measure.
+  static const double defaultFrontPadding = 100;
+
+  @override
+  void initFrontPadding() {
+    if (autoFrontPadding) xFrontPadding = measureFrontPadding();
+  }
+
+  /// Rounds [measureFrontPadding] takes at most to settle the padding.
+  static const int _paddingRounds = 8;
+
+  /// Empty room right of the newest candle, in chart pixels, so the price labels
+  /// painted over it do not cover it when the chart is scrolled to the newest
+  /// candle: the widest label the main chart paints there, plus [gap], divided
+  /// by [scaleX] so it stays that wide on screen at every zoom. Needs
+  /// [mMainRect]. [defaultFrontPadding] when there are no candles.
+  ///
+  /// It measures the now-price label for the newest close, unless
+  /// [showNowPrice] is off, and the axis labels the main chart paints for the
+  /// candles in view, unless [hideGrid] hides them. Which candles are in view
+  /// depends on the padding, so it widens the padding until it holds the axis
+  /// labels of the view it leaves. It depends on the data, size and zoom, not on
+  /// the scroll position; scrolled back, the newest candle moves under the
+  /// labels whatever the padding.
+  double measureFrontPadding({double gap = 8}) {
+    final candles = data;
+    if (candles == null || candles.isEmpty) return defaultFrontPadding;
+
+    final sizes = <String, Size>{};
+    Size sizeOf(String label) => sizes.putIfAbsent(label, () {
+      final tp = getTextPainter(label, null);
+      final size = tp.size;
+      tp.dispose();
+      return size;
+    });
+
+    final nowPrice = showNowPrice ? sizeOf(format(candles.last.close)).width : 0.0;
+    var padding = (nowPrice + gap) / scaleX;
+    if (hideGrid) return padding;
+
+    for (var round = 0; round < _paddingRounds; round++) {
+      var widest = nowPrice;
+      for (final label in _axisLabelsAtNewest(candles, padding, sizeOf)) {
+        if (sizeOf(label).width > widest) widest = sizeOf(label).width;
+      }
+      final needed = (widest + gap) / scaleX;
+      if (needed <= padding) break;
+      padding = needed;
+    }
+    return padding;
+  }
+
+  /// The main chart's axis labels when scrolled to the newest candle with
+  /// [padding] right of it, worked out as [calculateValue] and
+  /// [initChartRenderer] do for that view.
+  List<String> _axisLabelsAtNewest(List<KLineEntity> candles, double padding, Size Function(String label) sizeOf) {
+    final left = -getMinTranslateX(frontPadding: padding);
+    final start = indexOfTranslateX(left);
+    final stop = indexOfTranslateX(left + mWidth / scaleX);
+    // calculateValue starts from these.
+    var high = double.minPositive;
+    var low = double.maxFinite;
+    for (var i = start; i <= stop; i++) {
+      high = max(high, mainMaxPrice(candles[i]));
+      low = min(low, mainMinPrice(candles[i]));
+    }
+    final renderer = _createMainRenderer(high, low);
+    final rows = _fitMainGridRows(sizeOf(format(high)).height);
+    return [for (final value in renderer.axisValues(rows)) renderer.format(value)];
   }
 
   String getDate(int? date) => dateFormat(DateTime.fromMillisecondsSinceEpoch(date ?? DateTime.now().millisecondsSinceEpoch), mFormats);
