@@ -185,6 +185,17 @@ abstract class BaseChartPainter extends CustomPainter {
   calculateValue() {
     if (data == null) return;
     if (data!.isEmpty) return;
+    // A painter can paint again at a new size; start the ranges from this view.
+    mMainMaxValue = double.minPositive;
+    mMainMinValue = double.maxFinite;
+    mVolMaxValue = double.minPositive;
+    mVolMinValue = double.maxFinite;
+    mSecondaryMaxValue = double.minPositive;
+    mSecondaryMinValue = double.maxFinite;
+    mMainHighMaxValue = double.minPositive;
+    mMainLowMinValue = double.maxFinite;
+    mMainMaxIndex = 0;
+    mMainMinIndex = 0;
     maxScrollX = getMinTranslateX().abs();
     setTranslateXFromScrollX(scrollX);
     mStartIndex = indexOfTranslateX(xToTranslateX(0));

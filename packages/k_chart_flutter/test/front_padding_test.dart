@@ -185,6 +185,36 @@ void main() {
       }
     });
 
+    test('follows the view when the same painter paints at a new size', () {
+      // A parent can resize the chart without rebuilding it, and then the same
+      // painter paints again. The review's case: narrowed from 700 to 380, the
+      // candle at 55 with its high of 300 leaves the view, which tops out at
+      // 205, and the axis labels have up to four decimals.
+      String upToFourDecimals(double value) =>
+          value.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '');
+      final data = [
+        for (var i = 0; i < 100; i++)
+          KLineEntity.fromCustom(
+              open: 150,
+              close: 150,
+              high: i == 55 ? 300 : 205,
+              low: 100,
+              vol: 1,
+              time: i * 3600000)
+      ];
+      final painter = _painter(data,
+          style: ChartStyle(main: _rightAxis), dataFormat: upToFourDecimals);
+
+      painter.paint(Canvas(PictureRecorder()), const Size(700, 120));
+      expect(painter.mStartIndex, lessThanOrEqualTo(55));
+      expect(painter.mMainMaxValue, 300);
+
+      _paint(painter);
+      expect(painter.mStartIndex, greaterThan(55));
+      expect(painter.mMainMaxValue, 205);
+      _expectNewestCandleClear(painter, 'narrowed to 380');
+    });
+
     test('does not change while scrolling', () {
       // Scrolled back a little, the candle at 165 with its low of 1 comes into
       // view and the axis shows prices like 765.67, wider than the 1K and 2K
