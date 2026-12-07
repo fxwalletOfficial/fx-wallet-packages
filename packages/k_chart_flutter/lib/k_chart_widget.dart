@@ -38,8 +38,8 @@ class KChartWidget extends StatefulWidget {
   /// Empty room right of the newest candle, in unscaled chart pixels. Keeps the
   /// price axis, which is painted over the chart, off the latest candles.
   /// Defaults to 100. Pass null to measure it on every paint: the widest price
-  /// label the main chart can show plus 8px on screen, at every zoom; see
-  /// [ChartPainter.measureFrontPadding].
+  /// label the main chart paints when scrolled to the newest candle, plus 8px
+  /// on screen, at every zoom; see [ChartPainter.measureFrontPadding].
   final double? xFrontPadding;
   final String Function(double value)? dataFormat;
 

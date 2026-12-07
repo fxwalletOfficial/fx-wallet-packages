@@ -198,19 +198,8 @@ abstract class BaseChartPainter extends CustomPainter {
   }
 
   void getMainMaxMinValue(KLineEntity item, int i) {
-    double maxPrice, minPrice;
-    if (mainState == MainState.MA) {
-      maxPrice = max(item.high, _findMaxMA(item.maValueList ?? [0]));
-      minPrice = min(item.low, _findMinMA(item.maValueList ?? [0]));
-    } else if (mainState == MainState.BOLL) {
-      maxPrice = max(item.up ?? 0, item.high);
-      minPrice = min(item.dn ?? 0, item.low);
-    } else {
-      maxPrice = item.high;
-      minPrice = item.low;
-    }
-    mMainMaxValue = max(mMainMaxValue, maxPrice);
-    mMainMinValue = min(mMainMinValue, minPrice);
+    mMainMaxValue = max(mMainMaxValue, mainMaxPrice(item));
+    mMainMinValue = min(mMainMinValue, mainMinPrice(item));
 
     if (mMainHighMaxValue < item.high) {
       mMainHighMaxValue = item.high;
@@ -220,11 +209,33 @@ abstract class BaseChartPainter extends CustomPainter {
       mMainLowMinValue = item.low;
       mMainMinIndex = i;
     }
+  }
 
-    if (isLine == true) {
-      mMainMaxValue = max(mMainMaxValue, item.close);
-      mMainMinValue = min(mMainMinValue, item.close);
+  /// The highest price [item] puts in the main chart's range: its high, or a
+  /// moving average or upper Bollinger band above it, or its close in line mode.
+  double mainMaxPrice(KLineEntity item) {
+    double price;
+    if (mainState == MainState.MA) {
+      price = max(item.high, _findMaxMA(item.maValueList ?? [0]));
+    } else if (mainState == MainState.BOLL) {
+      price = max(item.up ?? 0, item.high);
+    } else {
+      price = item.high;
     }
+    return isLine == true ? max(price, item.close) : price;
+  }
+
+  /// The lowest price [item] puts in the main chart's range. See [mainMaxPrice].
+  double mainMinPrice(KLineEntity item) {
+    double price;
+    if (mainState == MainState.MA) {
+      price = min(item.low, _findMinMA(item.maValueList ?? [0]));
+    } else if (mainState == MainState.BOLL) {
+      price = min(item.dn ?? 0, item.low);
+    } else {
+      price = item.low;
+    }
+    return isLine == true ? min(price, item.close) : price;
   }
 
   double _findMaxMA(List<double> a) {
@@ -325,8 +336,10 @@ abstract class BaseChartPainter extends CustomPainter {
   void setTranslateXFromScrollX(double scrollX) => mTranslateX = scrollX + getMinTranslateX();
 
   ///获取平移的最小值
-  double getMinTranslateX() {
-    var x = -mDataLen + mWidth / scaleX - mPointWidth / 2 -  xFrontPadding;
+  /// The translation when scrolled to the newest candle, with [frontPadding]
+  /// (by default [xFrontPadding]) right of it.
+  double getMinTranslateX({double? frontPadding}) {
+    var x = -mDataLen + mWidth / scaleX - mPointWidth / 2 -  (frontPadding ?? xFrontPadding);
     return x >= 0 ? 0.0 : x;
   }
 

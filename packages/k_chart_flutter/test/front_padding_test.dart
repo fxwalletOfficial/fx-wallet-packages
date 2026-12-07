@@ -25,6 +25,7 @@ double _width(String text) {
 ChartPainter _painter(List<KLineEntity>? data,
         {double? xFrontPadding,
         double scaleX = 1,
+        double scrollX = 0,
         MainState mainState = MainState.NONE,
         ChartStyle? style,
         bool hideGrid = false,
@@ -37,7 +38,7 @@ ChartPainter _painter(List<KLineEntity>? data,
         selectY: 0.0,
         data: data,
         scaleX: scaleX,
-        scrollX: 0.0,
+        scrollX: scrollX,
         isLongPass: false,
         selectX: 0.0,
         xFrontPadding: xFrontPadding,
@@ -57,17 +58,35 @@ double _paint(ChartPainter painter) {
   return painter.xFrontPadding;
 }
 
-/// The prices the main chart's axis painted, top first, in equal-row mode.
+/// The prices the main chart's axis painted.
 List<String> _axisLabels(ChartPainter painter) {
-  final renderer = painter.mMainRenderer;
-  final rows = painter.mMainGridRows;
-  final rowSpace = renderer.chartRect.height / rows;
+  final renderer = painter.mMainRenderer as MainRenderer;
   return [
-    for (var i = 0; i <= rows; i++)
-      renderer
-          .format((rows - i) * rowSpace / renderer.scaleY + renderer.minValue)
+    for (final value in renderer.axisValues(painter.mMainGridRows))
+      renderer.format(value)
   ];
 }
+
+/// Checks that the newest candle ends left of the now-price label and of every
+/// axis label [painter] painted on the right of a 380px chart.
+void _expectNewestCandleClear(ChartPainter painter, String reason) {
+  final main = painter.style.main;
+  final newest = painter.data!.length - 1;
+  final candleRight = painter.translateXtoX(painter.getX(newest)) +
+      main.candleWidth / 2 * painter.scaleX;
+
+  expect(candleRight,
+      lessThanOrEqualTo(380 - _width(painter.format(painter.data!.last.close))),
+      reason: 'now-price label, $reason');
+  for (final label in _axisLabels(painter)) {
+    expect(candleRight,
+        lessThanOrEqualTo(380 - main.padding.right - _width(label)),
+        reason: '$label, $reason');
+  }
+}
+
+final _rightAxis =
+    MainRendererStyle(yAxisAlignment: VerticalTextAlignment.right);
 
 String _wholeNumber(double value) => value.toStringAsFixed(0);
 
@@ -128,24 +147,72 @@ void main() {
     test('keeps the newest candle clear of the right-hand labels at every zoom',
         () {
       // The review's case: a 380 × 120 chart with the axis on the right.
-      final style = ChartStyle(
-          main: MainRendererStyle(yAxisAlignment: VerticalTextAlignment.right));
       for (final scaleX in [0.5, 1.0, 2.0]) {
         final painter = _painter(_oneToAThousand(999.99),
-            scaleX: scaleX, style: style, dataFormat: _compact);
+            scaleX: scaleX,
+            style: ChartStyle(main: _rightAxis),
+            dataFormat: _compact);
         _paint(painter);
-        final newest = painter.data!.length - 1;
-        final candleRight = painter.translateXtoX(painter.getX(newest)) +
-            style.main.candleWidth / 2 * scaleX;
+        _expectNewestCandleClear(painter, 'scaleX $scaleX');
+      }
+    });
 
-        expect(candleRight, lessThanOrEqualTo(380 - _width('999.99')),
-            reason: 'now-price label at scaleX $scaleX');
-        for (final label in _axisLabels(painter)) {
-          expect(candleRight,
-              lessThanOrEqualTo(380 - style.main.padding.right - _width(label)),
-              reason: '$label at scaleX $scaleX');
+    test('measures the axis labels in view, not older candles off screen', () {
+      // The review's second case: the oldest candle reached 20,000, the 199 in
+      // view since stay between 1 and 900 and close at 1.
+      final data = [
+        for (var i = 0; i < 200; i++)
+          KLineEntity.fromCustom(
+              open: 1,
+              close: 1,
+              high: i == 0 ? 20000 : 900,
+              low: 1,
+              vol: 1,
+              time: i * 3600000)
+      ];
+      for (final roundTicks in [false, true]) {
+        for (final scaleX in [0.5, 1.0, 2.0]) {
+          final painter = _painter(data,
+              scaleX: scaleX,
+              style: ChartStyle(main: _rightAxis, roundYAxisTicks: roundTicks),
+              dataFormat: _compact);
+          _paint(painter);
+
+          expect(painter.mStartIndex, greaterThan(0));
+          _expectNewestCandleClear(
+              painter, 'roundYAxisTicks $roundTicks, scaleX $scaleX');
         }
       }
+    });
+
+    test('does not change while scrolling', () {
+      // Scrolled back a little, the candle at 165 with its low of 1 comes into
+      // view and the axis shows prices like 765.67, wider than the 1K and 2K
+      // it shows scrolled to the end.
+      final data = [
+        for (var i = 0; i < 200; i++)
+          KLineEntity.fromCustom(
+              open: 1500,
+              close: 1500,
+              high: 2000,
+              low: i == 165 ? 1 : 1000,
+              vol: 1,
+              time: i * 3600000)
+      ];
+      final atEnd = _painter(data, dataFormat: _compact);
+      final padding = _paint(atEnd);
+      // Scrolled back by the padding and a little more, the newest candle is
+      // still painted.
+      final scrolled =
+          _painter(data, scrollX: padding + 5, dataFormat: _compact);
+
+      expect(atEnd.mStartIndex, greaterThan(165));
+      expect(_paint(scrolled), padding);
+      expect(scrolled.mStartIndex, lessThanOrEqualTo(165));
+      expect(scrolled.mStopIndex, data.length - 1);
+      double widest(ChartPainter painter) =>
+          _axisLabels(painter).map(_width).reduce((a, b) => a > b ? a : b);
+      expect(widest(scrolled), greaterThan(widest(atEnd)));
     });
 
     test('measures only the labels the chart paints', () {

@@ -192,6 +192,17 @@ class MainRenderer extends BaseChartRenderer<CandleEntity> {
     return ticks.length >= 2 ? ticks : null;
   }
 
+  /// The prices the axis labels with [gridRows] rows: the round values when
+  /// [roundTicks] finds at least two, else one per grid line, top first.
+  List<double> axisValues(int gridRows) => _roundTickValues(gridRows) ?? _equalRowValues(gridRows);
+
+  /// One price per grid line, top first. The top one sits above [maxValue],
+  /// because the lines split the whole chart and the prices only its content.
+  List<double> _equalRowValues(int gridRows) {
+    final rowSpace = chartRect.height / gridRows;
+    return [for (var i = 0; i <= gridRows; i++) (gridRows - i) * rowSpace / scaleY + minValue];
+  }
+
   double _axisTextX(TextPainter tp) {
     switch (style.yAxisAlignment) {
       case VerticalTextAlignment.left:
@@ -216,9 +227,9 @@ class MainRenderer extends BaseChartRenderer<CandleEntity> {
     }
 
     double rowSpace = chartRect.height / gridRows;
+    final values = _equalRowValues(gridRows);
     for (var i = 0; i <= gridRows; ++i) {
-      double value = (gridRows - i) * rowSpace / scaleY + minValue;
-      TextSpan span = TextSpan(text: format(value), style: textStyle);
+      TextSpan span = TextSpan(text: format(values[i]), style: textStyle);
       TextPainter tp = TextPainter(text: span, textDirection: TextDirection.ltr);
       tp.layout();
 
