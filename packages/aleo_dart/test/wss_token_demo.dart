@@ -64,9 +64,6 @@ Future<void> main() async {
   // its transition), matching the wallet's isolate_tx CONTRACT path and the other
   // wss_*_demo flows — the server's /wallet/aleo/execute entry expects this shape.
   final authorization = rustLib.modifyAuthorization(authorizationJson);
-  // Fail fast locally if it's empty/malformed, instead of sending garbage to the
-  // prove server and getting an opaque remote error.
-  _requireAuthorization(authorization, 'execution authorization');
 
   final channel = IOWebSocketChannel.connect(wss);
 
@@ -82,9 +79,9 @@ Future<void> main() async {
     if (message.contains('proof1')) {
       // The server proved the execution; now authorize the (public) fee over it.
       // Still authorize-only — the server proves the fee too.
-      final feeAuthorization = await rustLib.contractFeeExecution(
+      final feeJson = await rustLib.contractFeeExecution(
           private_key, fee_credits, message, program_id, nodeUrl);
-      _requireAuthorization(feeAuthorization, 'fee authorization');
+      final feeAuthorization = rustLib.modifyAuthorization(feeJson);
 
       channel.sink.add(jsonEncode({
         'transfer_type': transfer_type,
@@ -96,24 +93,6 @@ Future<void> main() async {
       channel.sink.close();
     }
   });
-}
-
-/// Sanity-checks an authorization before it goes to the prove server: non-empty,
-/// valid JSON, and carries the `requests` + `transitions` an Aleo authorization
-/// must have. Throws with a clear message otherwise (a malformed/empty value here
-/// means the on-device authorize step failed).
-void _requireAuthorization(String authorizationJson, String label) {
-  if (authorizationJson.isEmpty) {
-    throw StateError('$label is empty — on-device authorize failed');
-  }
-  final Object? decoded = json.decode(authorizationJson);
-  if (decoded is! Map ||
-      !decoded.containsKey('requests') ||
-      !decoded.containsKey('transitions')) {
-    throw StateError(
-        '$label is not a valid authorization (missing requests/transitions): '
-        '$authorizationJson');
-  }
 }
 
 /// 调用服务端接口，获取交易参数。

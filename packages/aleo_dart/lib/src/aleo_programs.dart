@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:ffi/ffi.dart';
 
 import 'package:aleo_dart/src/aleo_node.dart';
+import 'package:aleo_dart/src/order_authorization.dart';
 import 'package:aleo_dart/src/aleo_provisioning.dart';
 import 'package:aleo_dart/src/rust_lib/dyLib.dart';
 import 'package:aleo_dart/src/rust_lib/programs_rust_ffi.dart';
@@ -699,23 +700,7 @@ class AleoProgram {
     return value;
   }
 
-  String modifyAuthorization(
-    String authorizationJson,
-  ) {
-    final authorization = json.decode(authorizationJson);
-    final data = {'requests': [], 'transitions': []};
-    final transitions = authorization['transitions'];
-    for (var request in authorization['requests']) {
-      final program = request['program'];
-      final function = request['function'];
-      for (var transition in transitions) {
-        if (transition['program'] == program &&
-            transition['function'] == function) {
-          data['transitions']!.add(transition);
-          data['requests']!.add(request);
-        }
-      }
-    }
-    return json.encode(data);
-  }
+  /// 按每次调用的 commitment 为证明服务排列授权；无效输入抛出不含授权原文的 [FormatException]。
+  String modifyAuthorization(String authorizationJson) =>
+      orderAuthorization(authorizationJson);
 }
