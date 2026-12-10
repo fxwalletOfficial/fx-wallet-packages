@@ -5,7 +5,7 @@
 #
 # v2 ships a DYNAMIC framework, not a static lib. The embedded framework is loaded
 # at app launch, so its exported symbols stay intact and are reachable via
-# DynamicLibrary.process()/open() with NO dead-strip and NO -force_load. The
+# DynamicLibrary.process()/open() without app-side linker flags. The
 # static approach could not make the #[no_mangle] exports survive a clean
 # CocoaPods build (the linker dropped unreferenced archive members, and the
 # -force_load workaround referenced a build-time intermediate that broke clean
@@ -72,6 +72,7 @@ make_framework() {
   rm -rf "$fwdir"; mkdir -p "$fwdir"
   cp "$dylib" "$fwdir/$FW"
   install_name_tool -id "$INSTALL_NAME" "$fwdir/$FW"
+  xcrun dyld_info -validate_only "$fwdir/$FW"
   cat > "$fwdir/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -91,15 +92,33 @@ make_framework() {
 PLIST
 }
 
-# Device framework (arm64).
-make_framework "target/aarch64-apple-ios/release/$DYLIB" "$OUT/device" "iPhoneOS"
-
-# Simulator framework: a fat arm64 + x86_64 dylib.
+# Xcode 27.2 can emit a cdylib whose LINKEDIT string pool dyld refuses to load.
+# If that specific defect occurs, link the identical Cargo static archive into
+# a dynamic slice with the same exported ABI. Other validation errors are fatal.
 SIMTMP="$OUT/.sim-tmp"; mkdir -p "$SIMTMP"
-lipo -create \
-  "target/aarch64-apple-ios-sim/release/$DYLIB" \
-  "target/x86_64-apple-ios/release/$DYLIB" \
-  -output "$SIMTMP/$DYLIB"
+prepare_slice() {
+  local target="$1" sdk="$2" triple="$3" output="$4"
+  local dir="target/$target/release" report="$output.validation" symbols="$output.exports"
+  if xcrun dyld_info -validate_only "$dir/$DYLIB" > "$report" 2>&1; then
+    cp "$dir/$DYLIB" "$output"
+    return
+  fi
+  cat "$report" >&2
+  grep -Fq 'mis-aligned LINKEDIT string pool' "$report" || return 1
+  xcrun nm -gjU "$dir/$DYLIB" | LC_ALL=C sort -u > "$symbols"
+  xcrun --sdk "$sdk" clang -target "$triple" -dynamiclib -Wl,-dead_strip \
+    -Xlinker -install_name -Xlinker "$INSTALL_NAME" \
+    -Xlinker -exported_symbols_list -Xlinker "$symbols" \
+    -Xlinker -force_load -Xlinker "$dir/libaleo_rust.a" -liconv -o "$output"
+  xcrun dyld_info -validate_only "$output"
+  xcrun nm -gjU "$output" | LC_ALL=C sort -u | diff "$symbols" -
+}
+
+prepare_slice aarch64-apple-ios iphoneos "arm64-apple-ios$MIN_IOS" "$SIMTMP/device.dylib"
+prepare_slice aarch64-apple-ios-sim iphonesimulator "arm64-apple-ios$MIN_IOS-simulator" "$SIMTMP/sim-arm64.dylib"
+prepare_slice x86_64-apple-ios iphonesimulator "x86_64-apple-ios$MIN_IOS-simulator" "$SIMTMP/sim-x86_64.dylib"
+make_framework "$SIMTMP/device.dylib" "$OUT/device" "iPhoneOS"
+lipo -create "$SIMTMP/sim-arm64.dylib" "$SIMTMP/sim-x86_64.dylib" -output "$SIMTMP/$DYLIB"
 make_framework "$SIMTMP/$DYLIB" "$OUT/sim" "iPhoneSimulator"
 
 XCF="$OUT/AleoRust.xcframework"
@@ -145,5 +164,5 @@ mkdir -p target && printf '%s' "$MIN_IOS" > "$STAMP"
 echo
 echo "Built $XCF (dynamic frameworks: device arm64 + simulator arm64/x86_64; minos $MIN_IOS)"
 echo
-echo "Symbols are intact in the dynamic binary (no dead-strip); verify with:"
+echo "Inspect the exported C ABI in the dynamic framework with:"
 echo "  nm -gU \"$XCF\"/ios-arm64*/$FW.framework/$FW | grep -E 'ffi_abi_version|execute_proof_checked'"
