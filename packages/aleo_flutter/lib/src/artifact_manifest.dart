@@ -46,9 +46,9 @@ const String aleoAndroidArtifactUrl =
 /// and forces the LOCAL-override path; see `pr6a-impl-notes.md`. Re-pin with
 /// `tool/pin_artifact_sha.sh` whenever the release is rebuilt.)
 const String aleoIosArtifactSha256 =
-    '7f7673c6de687c5ca0de1c2d47515ffda6c7e26e1f3ba27aee10ea4ce32e391f';
+    '0b683951f97b85bb333e024947f6b34b2504432ae1dc81d25ecb940b1b2a0136';
 
 /// SHA-256 (lowercase hex) the downloaded Android asset must hash to. See
 /// [aleoIosArtifactSha256].
 const String aleoAndroidArtifactSha256 =
-    'b53634f8aaf6d998cf05e71dcdffefb28b0132c85de24c7a0fc68dc3aa87d8d0';
+    'd8cf0effe7861637494a862834514285b9ba661ee4c81e43ac56fd77880d5aa2';
