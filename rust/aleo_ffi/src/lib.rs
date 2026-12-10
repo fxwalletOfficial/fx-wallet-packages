@@ -391,7 +391,9 @@ pub unsafe extern "C" fn decrypt_to_private_key(
 /// A fresh in-memory VM (credits.aleo and the other built-in programs are
 /// bundled in snarkVM, so no network fetch is needed to authorize/execute them).
 fn new_vm<N: Network>() -> anyhow::Result<VM<N, ConsensusMemory<N>>> {
-    VM::from(ConsensusStore::<N, ConsensusMemory<N>>::open(StorageMode::Production)?)
+    // An FFI call owns this VM only until it returns. A ledger queue retains a VM
+    // clone while waiting for blocks, which offline authorization never submits.
+    VM::from_without_block_queue(ConsensusStore::<N, ConsensusMemory<N>>::open(StorageMode::Production)?)
 }
 
 /// Rejects a fee the network can never accept, *before* the expensive fee
@@ -2208,6 +2210,15 @@ mod tests {
 
     fn recipient_address() -> String {
         Address::<Net>::try_from(&other_key()).unwrap().to_string()
+    }
+
+    // Repeated FFI calls must release the VM and its process after each authorization.
+    #[test]
+    fn offline_vm_drops_its_process() {
+        let vm = new_vm::<Net>().unwrap();
+        let process = std::sync::Arc::downgrade(&vm.process());
+        drop(vm);
+        assert!(process.upgrade().is_none());
     }
 
     // A public transfer spends no records, so it needs no state paths: "[]".

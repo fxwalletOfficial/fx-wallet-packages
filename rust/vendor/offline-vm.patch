@@ -1,0 +1,43 @@
+diff --git a/rust/vendor/snarkvm-synthesizer-4.5.0/src/vm/mod.rs b/rust/vendor/snarkvm-synthesizer-4.5.0/src/vm/mod.rs
+index 026d00d..896eb30 100644
+--- a/rust/vendor/snarkvm-synthesizer-4.5.0/src/vm/mod.rs
++++ b/rust/vendor/snarkvm-synthesizer-4.5.0/src/vm/mod.rs
+@@ -129,6 +129,22 @@ impl<N: Network, C: ConsensusStorage<N>> VM<N, C> {
+     /// Initializes the VM from storage.
+     #[inline]
+     pub fn from(store: ConsensusStore<N, C>) -> Result<Self> {
++        let vm = Self::from_without_block_queue(store)?;
++        // Spawn a thread for sequential operations.
++        let (sequential_ops_tx, sequential_ops_rx) = mpsc::channel();
++        let sequential_ops_thread = vm.start_sequential_queue(sequential_ops_rx);
++
++        // Populate the fields related to the sequential operations.
++        *vm.sequential_ops_tx.write() = Some(sequential_ops_tx);
++        *vm.sequential_ops_thread.lock() = Some(sequential_ops_thread);
++
++        // Return the new VM.
++        Ok(vm)
++    }
++
++    /// Initializes an offline VM for authorization and proving without a block-processing worker.
++    /// Block ingestion and speculation require the queue installed by `from`.
++    pub fn from_without_block_queue(store: ConsensusStore<N, C>) -> Result<Self> {
+         // Initialize the store for 'credits.aleo'.
+         let credits = Program::<N>::credits()?;
+         for mapping in credits.mappings().values() {
+@@ -224,15 +240,6 @@ impl<N: Network, C: ConsensusStorage<N>> VM<N, C> {
+             sequential_ops_thread: Default::default(),
+         };
+ 
+-        // Spawn a thread for sequential operations.
+-        let (sequential_ops_tx, sequential_ops_rx) = mpsc::channel();
+-        let sequential_ops_thread = vm.start_sequential_queue(sequential_ops_rx);
+-
+-        // Populate the fields related to the sequential operations.
+-        *vm.sequential_ops_tx.write() = Some(sequential_ops_tx);
+-        *vm.sequential_ops_thread.lock() = Some(sequential_ops_thread);
+-
+-        // Return the new VM.
+         Ok(vm)
+     }
+ 

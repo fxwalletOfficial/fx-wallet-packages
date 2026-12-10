@@ -4,6 +4,16 @@
 
 ### Changed
 
+- `AleoProgram.contractExecution` / `contractFeeExecution` are now **authorize-only**
+  and support **any program** (e.g. ARC-21 `token_registry`), not just
+  `credits.aleo`. They return the serialized **authorization** (resp. fee
+  authorization) for the wallet to send to its delegated prove server — proving is
+  not done on device, so no proving keys are needed. A non-`credits.aleo` program's
+  source and its import closure are fetched from the node; `credits.aleo` is built
+  in (empty closure, no node fetch). The credits-only restriction now applies only
+  to the **on-device proving** paths (`executeProgram` / `executeProgramProof`),
+  which still reject a custom program with `unsupported_feature`. Method signatures
+  are unchanged (source-compatible for downstream callers).
 - `dart run aleo_dart:setup` no longer downloads a native library — it **fails
   fast** with guidance (build from source via `DyLib.getDyLibFromCargo`, or use
   the `aleo_flutter` plugin). Its only pinned source was a stale, GPL-era,
@@ -41,11 +51,12 @@
   export takes a `network` (`"mainnet"`/`"testnet"`); proving goes through
   `ParameterProvisioner` (preflight → download proving keys → the checked proving
   path), so a cold parameter cache is provisioned cleanly.
-- **Custom-program proving is not supported in this version (credits-only).**
-  `executeProgram`, `contractExecution`, `contractFeeExecution`, and
-  `executeProgramProof` now reject a non-`credits.aleo` program with
-  `unsupported_feature`, deterministically and before any node I/O. The methods are
-  retained for API stability; arbitrary-program support is a future version.
+- **On-device proving is credits-only.** `executeProgram` and `executeProgramProof`
+  reject a non-`credits.aleo` program with `unsupported_feature`, deterministically
+  and before any node I/O (a custom program's on-device proving keys cannot be
+  provisioned). The authorize-only contract paths (`contractExecution` /
+  `contractFeeExecution`) are **not** restricted — see the entry above; they accept
+  any program and delegate proving to the server.
 - `DyLib`'s `getDyLibFromCargo` paths now point at the clean-room `aleo_ffi` crate's
   build output (`../../rust/aleo_ffi/target/release/`) instead of the GPL
   `aleo_rust` crate; the artifact filename is unchanged (`libaleo_rust`).

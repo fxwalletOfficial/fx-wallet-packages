@@ -6,6 +6,18 @@ import 'package:dio/dio.dart';
 import 'package:aleo_dart/aleo.dart';
 import './local/config.dart';
 
+/// Manual demo: an ARC-21 **token** (non-`credits.aleo`) transfer through the
+/// **delegated** prove server, mirroring the wallet's `ProofType.CONTRACT` flow
+/// (`isolate_tx.dart`). The device only **authorizes** — `contractExecution`
+/// returns the execution authorization and `contractFeeExecution` returns the fee
+/// authorization; both are sent over the WebSocket and the server does the
+/// proving. So no proving keys are needed on device, and a non-`credits.aleo`
+/// `program_id` is fully supported (its source + import closure are fetched from
+/// the node by `contractExecution`).
+///
+/// Needs `test/local/config.dart` (gitignored), a reachable Aleo node, and the
+/// prove WebSocket — run by hand, not in CI.
+
 String host = Config.host;
 Future<void> main() async {
   // 基本配置
@@ -38,6 +50,9 @@ Future<void> main() async {
     'amount': amount,
   });
 
+  // Authorize-only: builds the token execution authorization on device (fetching
+  // betastaking.aleo's source + import closure from the node). Proving is the
+  // server's job — we just send this authorization over the socket.
   final authorizationJson = await rustLib.contractExecution(
     private_key,
     program_id,
@@ -45,21 +60,28 @@ Future<void> main() async {
     arguments,
     nodeUrl,
   );
+  // Normalize to the structure the prove server expects (pair each request with
+  // its transition), matching the wallet's isolate_tx CONTRACT path and the other
+  // wss_*_demo flows — the server's /wallet/aleo/execute entry expects this shape.
+  final authorization = rustLib.modifyAuthorization(authorizationJson);
 
   final channel = IOWebSocketChannel.connect(wss);
 
   channel.sink.add(json.encode({
     'transfer_type': transfer_type,
     'method': 'amount',
-    'authorization': authorizationJson,
+    'authorization': authorization,
     'program_id': program_id,
   }));
 
   channel.stream.listen((data) async {
     final String message = data.toString();
     if (message.contains('proof1')) {
-      final feeAuthorization = await rustLib.contractFeeExecution(
+      // The server proved the execution; now authorize the (public) fee over it.
+      // Still authorize-only — the server proves the fee too.
+      final feeJson = await rustLib.contractFeeExecution(
           private_key, fee_credits, message, program_id, nodeUrl);
+      final feeAuthorization = rustLib.modifyAuthorization(feeJson);
 
       channel.sink.add(jsonEncode({
         'transfer_type': transfer_type,
