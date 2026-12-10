@@ -3,7 +3,7 @@ description: >-
   Flutter FFI plugin that bundles the prebuilt aleo_rust native library and
   exposes the aleo_dart API on Android and iOS — no cargo build, no runtime
   download, offline-safe.
-version: 0.0.1
+version: 0.0.2
 homepage: https://github.com/fxwalletOfficial/fx-wallet-packages/tree/main/packages/aleo_flutter
 # Distributed as an internal git dependency, not via pub.dev (PR6 spec
 # Decision 3). This also makes the in-repo `path` dependency on aleo_dart valid

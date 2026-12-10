@@ -26,17 +26,17 @@ const int aleoFfiAbiVersion = 1;
 /// The GitHub Release tag the bundled artifacts come from. Namespaced with the
 /// `aleo_ffi-` prefix so it does not collide with other monorepo packages'
 /// future releases (spec §7.3).
-const String aleoFfiReleaseTag = 'aleo_ffi-v1.0.0';
+const String aleoFfiReleaseTag = 'aleo_ffi-v1.0.1';
 
 /// iOS: the dynamic `AleoRust.framework`, packaged as an `AleoRust.xcframework`
 /// (device arm64 + simulator arm64/x86_64 fat), zipped.
 const String aleoIosArtifactUrl =
-    'https://github.com/fxwalletOfficial/fx-wallet-packages/releases/download/aleo_ffi-v1.0.0/AleoRust.xcframework.zip';
+    'https://github.com/fxwalletOfficial/fx-wallet-packages/releases/download/aleo_ffi-v1.0.1/AleoRust.xcframework.zip';
 
 /// Android: the three per-ABI `<abi>/libaleo_rust.so` (arm64-v8a, armeabi-v7a,
 /// x86_64), zipped.
 const String aleoAndroidArtifactUrl =
-    'https://github.com/fxwalletOfficial/fx-wallet-packages/releases/download/aleo_ffi-v1.0.0/libaleo_rust-android.zip';
+    'https://github.com/fxwalletOfficial/fx-wallet-packages/releases/download/aleo_ffi-v1.0.1/libaleo_rust-android.zip';
 
 /// SHA-256 (lowercase hex) the downloaded iOS asset must hash to.
 ///
