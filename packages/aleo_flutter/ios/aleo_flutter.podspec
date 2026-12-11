@@ -13,7 +13,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'aleo_flutter'
-  s.version          = '0.0.1'
+  s.version          = '0.0.2'
   s.summary          = 'Prebuilt aleo_rust native library for Flutter (iOS).'
   s.description      = <<-DESC
 Bundles the prebuilt dynamic AleoRust.framework and exposes the aleo_dart API. No

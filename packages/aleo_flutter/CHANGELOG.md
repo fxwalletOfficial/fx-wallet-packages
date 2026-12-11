@@ -1,3 +1,7 @@
+## 0.0.2
+
+* Bundle [Aleo native libraries v1.0.1](https://github.com/fxwalletOfficial/fx-wallet-packages/releases/tag/aleo_ffi-v1.0.1). This patch releases the offline VM lifetime fix and the iOS framework loading fix. The native ABI remains at version 1.
+
 ## 0.0.1
 
 * Pinned the artifact manifest SHA-256 values to the published

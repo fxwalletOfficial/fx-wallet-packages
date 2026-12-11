@@ -9,7 +9,7 @@ build per consumer, no runtime download, offline at runtime.
 layer on top of it.
 
 > **Status — released (v1):** the
-> [`aleo_ffi-v1.0.0`](https://github.com/fxwalletOfficial/fx-wallet-packages/releases/tag/aleo_ffi-v1.0.0)
+> [`aleo_ffi-v1.0.1`](https://github.com/fxwalletOfficial/fx-wallet-packages/releases/tag/aleo_ffi-v1.0.1)
 > GitHub Release is published and the SHA-256 values in
 > [`lib/src/artifact_manifest.dart`](lib/src/artifact_manifest.dart) are pinned to
 > it, so the build-time download path is **active**: a consumer app just runs
