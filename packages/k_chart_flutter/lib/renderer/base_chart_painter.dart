@@ -96,15 +96,38 @@ abstract class BaseChartPainter extends CustomPainter {
     else mFormats = [mm, '-', dd, ' ', HH, ':', nn];
   }
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.clipRect(Rect.fromLTRB(0, 0, size.width, size.height));
+  Size? _preparedSize;
+  bool _separateSelection = false;
+  bool get separateSelection => _separateSelection;
+
+  /// Prepare both layers before either can paint. A new data or layout pass
+  /// invalidates the shared geometry, even for an in-place candle update.
+  void prepareSelectionOverlay() {
+    calculateValue();
+    initChartRenderer();
+    _separateSelection = true;
+  }
+
+  /// Measure once during layout so a widget overlay can use the same geometry
+  /// as the next paint. Standalone painters still measure on every paint.
+  void prepareLayout(Size size) {
     mDisplayHeight = size.height - style.main.padding.top - style.main.padding.bottom;
     mWidth = size.width;
     initRect(size);
     initFrontPadding();
-    calculateValue();
-    initChartRenderer();
+    _preparedSize = size;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Rect.fromLTRB(0, 0, size.width, size.height));
+    final prepared = _preparedSize == size && separateSelection;
+    if (_preparedSize != size) prepareLayout(size);
+    _preparedSize = null;
+    if (!prepared) {
+      calculateValue();
+      initChartRenderer();
+    }
 
     canvas.save();
     canvas.scale(1, 1);
@@ -115,11 +138,11 @@ abstract class BaseChartPainter extends CustomPainter {
       drawVerticalText(canvas);
       drawDate(canvas, size);
 
-      drawText(canvas, data!.last, 5);
+      if (!separateSelection) drawText(canvas, data!.last, 5);
       drawMaxAndMin(canvas);
       drawNowPrice(canvas);
 
-      if (isLongPress == true || (isTapShowInfoDialog && isOnTap)) drawCrossLineText(canvas, size);
+      if (!separateSelection && (isLongPress || (isTapShowInfoDialog && isOnTap))) drawCrossLineText(canvas, size);
     }
     canvas.restore();
   }
@@ -197,15 +220,20 @@ abstract class BaseChartPainter extends CustomPainter {
     mMainMaxIndex = 0;
     mMainMinIndex = 0;
     maxScrollX = getMinTranslateX().abs();
-    setTranslateXFromScrollX(scrollX);
-    mStartIndex = indexOfTranslateX(xToTranslateX(0));
-    mStopIndex = indexOfTranslateX(xToTranslateX(mWidth));
+    updateViewport();
     for (int i = mStartIndex; i <= mStopIndex; i++) {
       var item = data![i];
       getMainMaxMinValue(item, i);
       getVolMaxMinValue(item);
       getSecondaryMaxMinValue(item);
     }
+  }
+
+  /// Resolve the visible indices after measuring the padding and scroll offset.
+  void updateViewport() {
+    setTranslateXFromScrollX(scrollX);
+    mStartIndex = indexOfTranslateX(xToTranslateX(0));
+    mStopIndex = indexOfTranslateX(xToTranslateX(mWidth));
   }
 
   void getMainMaxMinValue(KLineEntity item, int i) {

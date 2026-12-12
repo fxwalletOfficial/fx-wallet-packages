@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import 'package:k_chart_flutter/chart_translations.dart';
@@ -43,6 +41,13 @@ class KChartWidget extends StatefulWidget {
   final double? xFrontPadding;
   final String Function(double value)? dataFormat;
 
+  /// Formats OHLC, price changes, price markers and levels independently of
+  /// axis ticks. Falls back to [dataFormat], then the value's own precision.
+  final String Function(double value)? priceFormat;
+
+  /// Optional overlays. These do not change the visible price range.
+  final List<ChartPriceLevel> priceLevels;
+
   KChartWidget({
     required this.data,
     required this.style,
@@ -64,7 +69,9 @@ class KChartWidget extends StatefulWidget {
     this.flingRatio = 0.5,
     this.flingCurve = Curves.decelerate,
     this.isOnDrag,
-    this.dataFormat
+    this.dataFormat,
+    this.priceFormat,
+    this.priceLevels = const []
   }) {
     DEFAULT_FONT_FAMILY = style.fontFamily;
   }
@@ -77,7 +84,8 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
   double mScaleX = 1.0;
   double mScrollX = 0.0;
   double mSelectX = 0.0;
-  StreamController<InfoWindowEntity?>? mInfoWindowStream;
+  // Snapshot values, not the list: callers may prepend and append in place.
+  ({int time, int index, double x, double? pointer})? _anchor;
   double mHeight = 0, mWidth = 0;
   AnimationController? _controller;
   Animation<double>? aniX;
@@ -92,8 +100,7 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
 
   double getMinScrollX() => mScaleX;
 
-  /// The painter from the last build. It measures its front padding while it
-  /// paints when [KChartWidget.xFrontPadding] is null.
+  /// The painter from the last build, including its measured front padding.
   ChartPainter? _lastPainter;
 
   /// The front padding the chart was last painted with.
@@ -106,25 +113,23 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
   ChartStyle get _style => widget.style;
 
   @override
-  void initState() {
-    super.initState();
-    mInfoWindowStream = StreamController<InfoWindowEntity?>();
-  }
-
-  @override
   void dispose() {
-    mInfoWindowStream?.close();
+    _lastPainter?.clearMarkerLayouts();
     _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.data != null && widget.data!.isEmpty) {
+    if (widget.data?.isEmpty ?? true) {
+      _anchor = null;
+      isLongPress = isOnTap = false;
+      _lastScale = 1;
       mScrollX = mSelectX = 0.0;
       mScaleX = 1.0;
     }
 
+    _lastPainter?.clearMarkerLayouts();
     final _painter = _lastPainter = ChartPainter(
       style: _style,
       lines: lines, //For TrendLine
@@ -144,17 +149,24 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
       isLine: widget.isLine,
       hideGrid: widget.hideGrid,
       showNowPrice: widget.showNowPrice,
-      sink: mInfoWindowStream?.sink,
+      showInfoDialog: widget.showInfoDialog && !widget.isLine,
       maDayList: widget.maDayList,
-      dataFormat: widget.dataFormat
+      dataFormat: widget.dataFormat,
+      priceFormat: widget.priceFormat,
+      priceLevels: widget.priceLevels
     );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         mHeight = constraints.maxHeight;
         mWidth = constraints.maxWidth;
+        var selected = _layout(_painter, constraints.biggest);
+        final chart = CustomPaint(size: Size.infinite, painter: _painter);
+        final background = _painter.separateSelection ? RepaintBoundary(child: chart) : chart;
 
-        return GestureDetector(
+        // Field names, styles and translations stay fixed during pointer moves.
+        final fieldNames = <int, Widget>{};
+        return StatefulBuilder(builder: (_, updateSelection) => GestureDetector(
           onTapUp: (details) {
             _stopAnimation();
             if (isLongPress || (isOnTap && widget.isTapShowInfoDialog)) {
@@ -166,7 +178,7 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
 
             if (!widget.isTrendLine && _painter.isInMainRect(details.localPosition)) {
               isOnTap = true;
-              if (mSelectX != details.localPosition.dx &&  widget.isTapShowInfoDialog) {
+              if (widget.isTapShowInfoDialog) {
                 mSelectX = details.localPosition.dx;
                 notifyChanged();
               }
@@ -187,12 +199,18 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
             }
           },
           onScaleStart: (details) {
-            isOnTap = false;
+            _stopAnimation(needNotify: false);
+            if (isOnTap && widget.isTapShowInfoDialog) {
+              mScrollX = _painter.scrollX;
+              isOnTap = false;
+              notifyChanged();
+            }
           },
           onScaleUpdate: (details) {
             if (isLongPress) return;
+            _anchor = null;
             mScaleX = (_lastScale * details.scale).clamp(0.5, 2.2);
-            mScrollX = (details.focalPointDelta.dx / mScaleX + mScrollX).clamp(0.0, ChartPainter.maxScrollX + _frontPadding).toDouble();
+            mScrollX = (details.focalPointDelta.dx / mScaleX + mScrollX).clamp(0.0, _maxScrollX + _frontPadding).toDouble();
             notifyChanged();
           },
           onScaleEnd: (details) {
@@ -202,10 +220,20 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
           },
           onLongPressStart: _onLongPressStart,
           onLongPressMoveUpdate: (details) {
-            if ((mSelectX != details.localPosition.dx || mSelectY != details.globalPosition.dy) && !widget.isTrendLine) {
-              mSelectX = details.localPosition.dx;
-              mSelectY = details.localPosition.dy;
-              notifyChanged();
+            if (!widget.isTrendLine) {
+              final x = details.localPosition.dx;
+              if (!_painter.separateSelection) {
+                mSelectX = x;
+                notifyChanged();
+                return;
+              }
+              final index = _painter.calculateSelectedX(x);
+              if (index == selected) return;
+              updateSelection(() {
+                selected = index;
+                mSelectX = _painter.selectX = x;
+                _rememberAnchor(_painter, index, x);
+              });
             }
             if (widget.isTrendLine) {
               mSelectX = mSelectX + (details.localPosition.dx - changeInXPosition!);
@@ -216,83 +244,165 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
             }
           },
           onLongPressEnd: (details) {
-            if (widget.isTapShowInfoDialog) return;
+            // A data refresh may already have dismissed this inspection.
+            if (!isLongPress) return;
+            if (widget.isTapShowInfoDialog && !widget.isTrendLine) {
+              isLongPress = false;
+              isOnTap = true;
+              notifyChanged();
+              return;
+            }
 
             isLongPress = false;
             enableCordRecord = true;
-            mInfoWindowStream?.sink.add(null);
             notifyChanged();
           },
           child: Stack(
             children: [
-              CustomPaint(size: Size(double.infinity, double.infinity), painter: _painter),
-              if (widget.showInfoDialog) _buildInfoDialog()
+              background,
+              if (_painter.separateSelection)
+                CustomPaint(size: Size.infinite, painter: _SelectionPainter(_painter)),
+              if (_painter.showInfoDialog && selected != null)
+                _buildInfoDialog(_painter, selected!, fieldNames)
             ]
           )
-        );
+        ));
       }
     );
   }
 
   void notifyChanged() => setState(() {});
 
-  Widget _buildInfoDialog() {
-    return StreamBuilder<InfoWindowEntity?>(
-      stream: mInfoWindowStream?.stream,
-      builder: (_, snapshot) {
-        if ((!isOnTap && !isLongPress) || widget.isLine) return SizedBox.shrink();
-        if (!snapshot.hasData || snapshot.data?.kLineEntity == null) return SizedBox.shrink();
-        if (snapshot.data!.isShow && !isLongPress) return SizedBox.shrink();
+  double get _maxScrollX => _lastPainter?.getMinTranslateX().abs() ?? 0;
 
-        final entity = snapshot.data!.kLineEntity;
-        final upDown = entity.change ?? entity.close - entity.open;
-        final upDownPercent = entity.ratio ?? (upDown / entity.open) * 100;
-        final entityAmount = entity.amount;
-
-        final infos = [
-          getDate(entity.time),
-          format(entity.open),
-          format(entity.high),
-          format(entity.low),
-          format(entity.close),
-          '${upDown > 0 ? '+' : ''}${format(upDown)}',
-          '${upDownPercent > 0 ? '+' : ''}${upDownPercent.toStringAsFixed(2)}%',
-          if (entityAmount != null) entityAmount.toInt().toString()
-        ];
-        final edge = _style.select.margin.left;
-        final width = _style.select.width ?? mWidth / 3;
-
-        snapshot.data!.show();
-        return Container(
-          margin:  EdgeInsets.only(left: snapshot.data!.isLeft ? edge : mWidth - width - edge, top: _style.select.margin.top),
-          padding: _style.select.padding,
-          width: width,
-          decoration: BoxDecoration(
-            color: _style.select.colors.fill,
-            border: Border.all(color: _style.select.colors.border, width: 0.5),
-            borderRadius: _style.select.radius
-          ),
-          child: ListView.builder(
-            itemCount: infos.length,
-            shrinkWrap: true,
-            itemBuilder: (c, i) => _buildItem(infos[i], widget.translations.of(c).byIndex(i))
-          )
-        );
+  int? _findTime(List<KLineEntity> data, int time, int previous) {
+    if (previous < data.length && data[previous].time == time) return previous;
+    var lo = 0, hi = data.length - 1;
+    while (lo <= hi) {
+      final mid = (lo + hi) ~/ 2;
+      final value = data[mid].time;
+      if (value == null) return null;
+      if (value == time) return mid;
+      if (value < time) {
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
       }
+    }
+    return null;
+  }
+
+  int? _layout(ChartPainter painter, Size size) {
+    painter.prepareLayout(size);
+    final data = widget.data;
+    if (data == null || data.isEmpty) return null;
+
+    final inspecting = isLongPress || (isOnTap && widget.isTapShowInfoDialog);
+    final following = mScrollX == 0;
+    final anchor = _anchor;
+    if (anchor != null && (inspecting || !following)) {
+      final index = _findTime(data, anchor.time, anchor.index);
+      if (index != null) {
+        // Keep this candle at the same screen pixel even if the newest label
+        // changed width. A live inspection only borrows this offset until up.
+        painter.scrollX = anchor.x / mScaleX - painter.getX(index) - painter.getMinTranslateX();
+        // A pointer in empty space can acquire a new neighbor on append.
+        if (inspecting && anchor.pointer == mSelectX) painter.selectX = anchor.x;
+        if (!following) mScrollX = painter.scrollX;
+      } else {
+        painter.scrollX = mScrollX = 0;
+        painter.isOnTap = isOnTap = false;
+        painter.isLongPress = isLongPress = false;
+        _anchor = null;
+        return null;
+      }
+    }
+    if (isLongPress && !widget.isTrendLine) {
+      painter.prepareSelectionOverlay();
+    } else {
+      painter.updateViewport();
+    }
+    final selected = inspecting ? painter.calculateSelectedX(painter.selectX) : null;
+    if (inspecting || !following) {
+      _rememberAnchor(painter, selected ?? painter.mStartIndex, inspecting ? mSelectX : null);
+    } else {
+      _anchor = null;
+    }
+    return selected;
+  }
+
+  void _rememberAnchor(ChartPainter painter, int index, double? pointer) {
+    final time = painter.getItem(index).time;
+    _anchor = time == null ? null :
+        (time: time, index: index, x: painter.translateXtoX(painter.getX(index)), pointer: pointer);
+  }
+
+  Widget _buildInfoDialog(ChartPainter painter, int index, Map<int, Widget> fieldNames) {
+    final entity = painter.getItem(index);
+    final isLeft = painter.translateXtoX(painter.getX(index)) >= mWidth / 2;
+    final upDown = entity.change ?? entity.close - entity.open;
+    final upDownPercent = entity.ratio ?? (upDown / entity.open) * 100;
+    // Avoid exposing subtraction noise when no explicit formatter is set.
+    final change = widget.priceFormat != null || widget.dataFormat != null || entity.change != null
+        ? painter.format(upDown)
+        : upDown.toStringAsFixed(NumberUtil.getMaxDecimalLength(
+            entity.open, entity.high, entity.low, entity.close).clamp(0, 20));
+    final entityAmount = entity.amount;
+
+    final infos = [
+      getDate(entity.time),
+      painter.format(entity.open),
+      painter.format(entity.high),
+      painter.format(entity.low),
+      painter.format(entity.close),
+      '${upDown > 0 ? '+' : ''}$change',
+      '${upDownPercent > 0 ? '+' : ''}${upDownPercent.toStringAsFixed(2)}%',
+      if (entityAmount != null) entityAmount.toInt().toString()
+    ];
+    final edge = _style.select.margin.left;
+    final width = painter.infoDialogWidth;
+    final translations = widget.translations.of(context);
+
+    return Container(
+      margin:  EdgeInsets.only(left: isLeft ? edge : mWidth - width - edge, top: _style.select.margin.top),
+      padding: _style.select.padding,
+      width: width,
+      decoration: BoxDecoration(
+        color: _style.select.colors.fill,
+        border: Border.all(color: _style.select.colors.border, width: 0.5),
+        borderRadius: _style.select.radius
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          primary: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < infos.length; i++)
+                _buildItem(infos[i], fieldNames.putIfAbsent(i, () => _fieldName(translations.byIndex(i))))
+            ]
+          )
+        )
+      )
     );
   }
 
-  Widget _buildItem(String info, String infoName) {
-    return Material(
-      color: Colors.transparent,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(child: Text(infoName, style: TextStyle(color: _style.select.colors.text, fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))),
-          Text(info, style: TextStyle(color: _getItemColor(info), fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
-        ]
-      )
+  Widget _fieldName(String name) => Flexible(child: FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(name, style: TextStyle(color: _style.select.colors.text, fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
+  ));
+
+  Widget _buildItem(String info, Widget name) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        name,
+        Flexible(flex: 2, child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(info, style: TextStyle(color: _getItemColor(info), fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
+        ))
+      ]
     );
   }
 
@@ -304,34 +414,25 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
 
   String getDate(int? date) => dateFormat(DateTime.fromMillisecondsSinceEpoch(date ?? DateTime.now().millisecondsSinceEpoch), widget.timeFormat);
 
-  String format(double value) {
-    if (widget.dataFormat != null) return widget.dataFormat!(value);
-    return value.toStringAsFixed(_length);
-  }
-
-  int get _length {
-    if (widget.data?.isEmpty ?? true) return 2;
-
-    final t = widget.data!.first;
-    return NumberUtil.getMaxDecimalLength(t.open, t.close, t.high, t.low);
-  }
-
-
   void _onFling(double x) {
+    _controller?.dispose();
+    var previous = mScrollX;
     _controller = AnimationController(duration: Duration(milliseconds: 1000), vsync: this);
     aniX = null;
     aniX = Tween<double>(begin: mScrollX, end: x * widget.flingRatio + mScrollX).animate(CurvedAnimation(parent: _controller!.view, curve: widget.flingCurve));
     aniX!.addListener(() {
-      mScrollX = aniX!.value;
+      _anchor = null;
+      mScrollX += aniX!.value - previous;
+      previous = aniX!.value;
 
       if (mScrollX <= 0) {
         mScrollX = 0;
         _onLoadMore(true);
         _stopAnimation();
-      } else if (mScrollX >= ChartPainter.maxScrollX - _frontPadding) {
+      } else if (mScrollX >= _maxScrollX - _frontPadding) {
         _onLoadMore(false);
-        if (mScrollX >= ChartPainter.maxScrollX + _frontPadding) {
-          mScrollX = ChartPainter.maxScrollX;
+        if (mScrollX >= _maxScrollX + _frontPadding) {
+          mScrollX = _maxScrollX;
            _stopAnimation();
         }
       }
@@ -356,8 +457,9 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
 
   void _onLongPressStart(LongPressStartDetails details) {
     isOnTap = false;
+    _stopAnimation(needNotify: false);
     isLongPress = true;
-    if ((mSelectX != details.localPosition.dx || mSelectY != details.globalPosition.dy) && !widget.isTrendLine) {
+    if (!widget.isTrendLine) {
       mSelectX = details.localPosition.dx;
       notifyChanged();
     }
@@ -374,6 +476,17 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
       notifyChanged();
     }
   }
+}
+
+class _SelectionPainter extends CustomPainter {
+  final ChartPainter chart;
+  _SelectionPainter(this.chart);
+
+  @override
+  void paint(Canvas canvas, Size size) => chart.paintSelection(canvas, size);
+
+  @override
+  bool shouldRepaint(_SelectionPainter oldDelegate) => true;
 }
 
 enum MainState {
