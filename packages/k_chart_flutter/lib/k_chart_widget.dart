@@ -114,6 +114,7 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
 
   @override
   void dispose() {
+    _lastPainter?.clearMarkerLayouts();
     _controller?.dispose();
     super.dispose();
   }
@@ -128,6 +129,7 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
       mScaleX = 1.0;
     }
 
+    _lastPainter?.clearMarkerLayouts();
     final _painter = _lastPainter = ChartPainter(
       style: _style,
       lines: lines, //For TrendLine
@@ -162,6 +164,8 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
         final chart = CustomPaint(size: Size.infinite, painter: _painter);
         final background = _painter.separateSelection ? RepaintBoundary(child: chart) : chart;
 
+        // Field names, styles and translations stay fixed during pointer moves.
+        final fieldNames = <int, Widget>{};
         return StatefulBuilder(builder: (_, updateSelection) => GestureDetector(
           onTapUp: (details) {
             _stopAnimation();
@@ -257,7 +261,7 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
               if (_painter.separateSelection)
                 CustomPaint(size: Size.infinite, painter: _SelectionPainter(_painter)),
               if (_painter.showInfoDialog && selected != null)
-                _buildInfoDialog(_painter, selected!)
+                _buildInfoDialog(_painter, selected!, fieldNames)
             ]
           )
         ));
@@ -331,7 +335,7 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
         (time: time, index: index, x: painter.translateXtoX(painter.getX(index)), pointer: pointer);
   }
 
-  Widget _buildInfoDialog(ChartPainter painter, int index) {
+  Widget _buildInfoDialog(ChartPainter painter, int index, Map<int, Widget> fieldNames) {
     final entity = painter.getItem(index);
     final isLeft = painter.translateXtoX(painter.getX(index)) >= mWidth / 2;
     final upDown = entity.change ?? entity.close - entity.open;
@@ -374,7 +378,7 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
             mainAxisSize: MainAxisSize.min,
             children: [
               for (var i = 0; i < infos.length; i++)
-                _buildItem(infos[i], translations.byIndex(i))
+                _buildItem(infos[i], fieldNames.putIfAbsent(i, () => _fieldName(translations.byIndex(i))))
             ]
           )
         )
@@ -382,14 +386,16 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
     );
   }
 
-  Widget _buildItem(String info, String infoName) {
+  Widget _fieldName(String name) => Flexible(child: FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(name, style: TextStyle(color: _style.select.colors.text, fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
+  ));
+
+  Widget _buildItem(String info, Widget name) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Flexible(child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(infoName, style: TextStyle(color: _style.select.colors.text, fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
-        )),
+        name,
         Flexible(flex: 2, child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(info, style: TextStyle(color: _getItemColor(info), fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))

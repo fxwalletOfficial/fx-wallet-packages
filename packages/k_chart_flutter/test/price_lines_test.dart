@@ -1,3 +1,5 @@
+import 'dart:ui' show Paragraph;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:k_chart_flutter/k_chart_flutter.dart';
@@ -9,6 +11,12 @@ class Lines extends Fake implements Canvas {
   final segments = <Color, List<Rect>>{};
   final labels = <Color, List<Rect>>{};
   final callouts = <Rect>[];
+  final paragraphs = <Paragraph>[];
+
+  @override
+  void drawParagraph(Paragraph paragraph, Offset offset) =>
+      paragraphs.add(paragraph);
+
   @override
   void drawPath(Path path, Paint paint) => callouts.add(path.getBounds());
 

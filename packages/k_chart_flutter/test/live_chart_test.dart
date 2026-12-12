@@ -35,6 +35,8 @@ Widget chart(List<KLineEntity> data,
                     data: data,
                     isTrendLine: false,
                     style: ChartStyle(
+                        colors:
+                            const ChartColors(nowPriceUp: Color(0xff00ff00)),
                         main: MainRendererStyle(yAxisAlignment: axis),
                         select: const ChartSelectStyle(width: 170)),
                     isTapShowInfoDialog: tap,
@@ -80,6 +82,45 @@ Future<TestGesture> hold(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('inspection reuses marker layouts until the chart data changes',
+      (tester) async {
+    final data = List.generate(500, bar);
+    final calls = <double>[];
+    Widget build() => chart(data, exact: (v) {
+          calls.add(v);
+          return price(v);
+        });
+    await tester.pumpWidget(build());
+    final gesture = await hold(tester);
+    final p = painter(tester);
+    final size = tester.getSize(target);
+    final first = Lines();
+    p.paintSelection(first, size);
+    final name = tester.widget(find.text('Close'));
+    await gesture.moveBy(const Offset(44, 0));
+    await tester.pump();
+    final next = Lines();
+    calls.clear();
+    p.paintSelection(next, size);
+    expect(calls.where((v) => v == selected(tester).close), hasLength(1));
+    expect(
+        next.paragraphs.any((text) => first.paragraphs.contains(text)), isTrue);
+    expect(tester.widget(find.text('Close')), same(name));
+    data.last
+      ..close = 101.23
+      ..high = 101.3;
+    await tester.pumpWidget(build());
+    final refreshed = painter(tester);
+    final last = Lines();
+    refreshed.paintSelection(last, size);
+    expect(
+        last.paragraphs.any((text) => next.paragraphs.contains(text)), isFalse);
+    expect(last.labels[refreshed.style.colors.nowPriceUp]!.single.width,
+        greaterThan(next.labels[p.style.colors.nowPriceUp]!.single.width));
+    expectPanel(selected(tester));
+    await gesture.up();
+  });
+
   testWidgets('motion within one candle does not rebuild the chart',
       (tester) async {
     final data = List.generate(500, bar);
@@ -110,7 +151,7 @@ void main() {
   });
 
   testWidgets(
-      'long press paints the moving crosshair and levels separately from candles',
+      'long press reuses price lines and moves labels with the crosshair',
       (tester) async {
     const color = Color(0xff0000ff);
     final data = List.generate(500, bar);
@@ -124,7 +165,9 @@ void main() {
     final background = Lines();
     p.paint(background, size);
     expect(background.dot, isNull);
-    expect(background.segments[color], isNull);
+    expect(background.segments[color]!.single.top, p.getMainY(94.95));
+    expect(background.segments[p.style.colors.nowPriceUp], isNotEmpty);
+    expect(background.labels[color], isNull);
     for (final dx in [33.0, -77.0]) {
       await gesture.moveBy(Offset(dx, 0));
       await tester.pump();
@@ -133,7 +176,9 @@ void main() {
       final point = selected(tester);
       expect(canvas.dot!.dx, closeTo(candleX(tester, point), 1e-6));
       expect(canvas.dot!.dy, closeTo(p.getMainY(point.close), 1e-6));
-      expect(canvas.segments[color]!.single.top, p.getMainY(94.95));
+      expect(canvas.segments[color], isNull);
+      expect(canvas.segments[p.style.colors.nowPriceUp], isNull);
+      expect(canvas.labels[color], isNotEmpty);
       expectPanel(point);
     }
     await gesture.up();
