@@ -186,6 +186,21 @@ void main() {
     expect(painter(tester).separateSelection, isFalse);
   });
 
+  for (final height in [48.0, 52.0, 80.0]) {
+    testWidgets('current price paints at a chart height of $height',
+        (tester) async {
+      await tester.pumpWidget(chart(List.generate(60, bar), height: height));
+      expect(tester.takeException(), isNull);
+      final p = painter(tester);
+      final canvas = Lines();
+      p.paint(canvas, tester.getSize(target));
+      final line = canvas.segments[p.style.colors.nowPriceUp]!.first;
+      expect(line.top, inInclusiveRange(p.mMainRect.top, p.mMainRect.bottom));
+      expect(canvas.labels[p.style.colors.nowPriceUp]!.single.center.dy,
+          closeTo(line.top, 1e-6));
+    });
+  }
+
   testWidgets(
       'chart details ignore page insets and still scroll on short charts',
       (tester) async {
@@ -317,6 +332,33 @@ void main() {
     await tester.pumpWidget(chart(data, tap: true));
     expect(candleX(tester, data.last), newest);
     expect(painter(tester).scrollX, 0);
+  });
+
+  testWidgets('tap mode keeps a valid selection after a long press ends',
+      (tester) async {
+    await tester.pumpWidget(chart(List.generate(60, bar), tap: true));
+    final gesture = await hold(tester);
+    final candle = selected(tester);
+    await gesture.up();
+    await tester.pump();
+    expectPanel(candle);
+    expect(painter(tester).isOnTap, isTrue);
+  });
+
+  testWidgets('release cannot restore a selection lost during a long press',
+      (tester) async {
+    await tester.pumpWidget(chart(List.generate(60, bar), tap: true));
+    final gesture = await hold(tester);
+    expectPanel(selected(tester));
+    await tester.pumpWidget(chart([bar(200), bar(201)], tap: true));
+    expect(find.text('Close'), findsNothing);
+    await gesture.up();
+    await tester.pump();
+    expect(find.text('Close'), findsNothing);
+    expect(painter(tester).isOnTap, isFalse);
+    await tester.tap(target);
+    await tester.pump();
+    expectPanel(selected(tester));
   });
 
   testWidgets(

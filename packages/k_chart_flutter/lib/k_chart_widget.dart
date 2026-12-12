@@ -244,6 +244,8 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
             }
           },
           onLongPressEnd: (details) {
+            // A data refresh may already have dismissed this inspection.
+            if (!isLongPress) return;
             if (widget.isTapShowInfoDialog && !widget.isTrendLine) {
               isLongPress = false;
               isOnTap = true;

@@ -23,6 +23,7 @@
 
 ## [0.3.0]
 
+- FIX: Avoid a paint error on very short charts. If a data refresh removes the selected candle during a long press, keep the selection dismissed on release.
 - FIX: Keep the current price clear of the details panel and crosshair, hide conflicting high and low markers during inspection, and avoid truncating level prices.
 - FIX: Show the selected candle and its details on the same frame and stop repainting when a tap or long press is stationary.
 - FIX: Reuse the candle layer, price lines and fixed marker text layouts during long-press movement. Skip updates within a candle and refresh the layouts when chart data or styling changes. Keep the scrollable details panel clear of page insets and move level labels out from under it.

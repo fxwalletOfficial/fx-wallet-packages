@@ -390,8 +390,9 @@ class ChartPainter extends BaseChartPainter {
     marker(mMainMaxIndex, mMainHighMaxValue, style.colors.maxColor);
   }
 
-  double get _currentPriceY => getMainY(data!.last.close)
-      .clamp(getMainY(mMainHighMaxValue), getMainY(mMainLowMinValue));
+  // At very short heights the padded content area can invert the Y range.
+  double get _currentPriceY => max(getMainY(mMainHighMaxValue),
+      min(getMainY(data!.last.close), getMainY(mMainLowMinValue)));
 
   double? _levelY(double price) {
     if (!price.isFinite || price < mMainRenderer.minValue || price > mMainRenderer.maxValue) return null;
