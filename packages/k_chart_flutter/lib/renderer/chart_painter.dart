@@ -215,7 +215,7 @@ class ChartPainter extends BaseChartPainter {
     canvas.clipRect(Offset.zero & size);
     drawCrossLine(canvas, size);
     drawText(canvas, data!.last, 5);
-    if (priceLevels.isNotEmpty) _drawPriceLevels(canvas);
+    _drawPriceLevels(canvas);
     drawCrossLineText(canvas, size);
     canvas.restore();
   }
@@ -332,56 +332,46 @@ class ChartPainter extends BaseChartPainter {
     mSecondaryRenderer?.drawText(canvas, data, x);
   }
 
+  bool get _hasPanel => showInfoDialog && (isLongPress || (isTapShowInfoDialog && isOnTap));
+
   @override
   void drawMaxAndMin(Canvas canvas) {
-    if (isLine) return;
-    double lineSize = 20;
-    double lineToTextOffset = 5;
+    // Panel and price bounds are known only when the selection is painted.
+    if (!_hasPanel) _drawExtrema(canvas, const []);
+  }
 
-    Paint linePaint = Paint()
+  void _drawExtrema(Canvas canvas, List<Rect> occupied) {
+    if (isLine) return;
+    final paint = Paint()
       ..strokeWidth = 1
       ..color = style.colors.minColor;
 
-    //绘制最大值和最小值
-    double x = translateXtoX(getX(mMainMinIndex));
-    double y = getMainY(mMainLowMinValue);
-    if (x < mWidth / 2) {
-      //画右边
-      final tp = getTextPainter(format(mMainLowMinValue), style.colors.minColor);
-      canvas.drawLine(Offset(x, y), Offset(x + lineSize, y), linePaint);
-      tp.paint(canvas, Offset(x + lineSize + lineToTextOffset, y - tp.height / 2));
-    } else {
-      final tp = getTextPainter(format(mMainLowMinValue), style.colors.minColor);
-      canvas.drawLine(Offset(x, y), Offset(x - lineSize, y), linePaint);
-      tp.paint(canvas, Offset(x - tp.width - lineSize - lineToTextOffset, y - tp.height / 2));
+    void marker(int index, double value, Color color) {
+      final x = translateXtoX(getX(index));
+      final y = getMainY(value);
+      final text = getTextPainter(format(value), color);
+      final right = x < mWidth / 2;
+      final end = x + (right ? 20 : -20);
+      final offset = Offset(right ? end + 5 : end - 5 - text.width, y - text.height / 2);
+      final bounds = (offset & text.size).expandToInclude(Rect.fromLTRB(x, y, x, y));
+      if (!occupied.any(bounds.overlaps)) {
+        canvas.drawLine(Offset(x, y), Offset(end, y), paint);
+        text.paint(canvas, offset);
+      }
+      text.dispose();
     }
-    x = translateXtoX(getX(mMainMaxIndex));
-    y = getMainY(mMainHighMaxValue);
-    if (x < mWidth / 2) {
-      //画右边
-      TextPainter tp = getTextPainter(format(mMainHighMaxValue), style.colors.maxColor);
 
-      canvas.drawLine(Offset(x, y), Offset(x + lineSize, y), linePaint);
-
-      tp.paint(canvas, Offset(x + lineSize + lineToTextOffset, y - tp.height / 2));
-    } else {
-      TextPainter tp = getTextPainter(format(mMainHighMaxValue), style.colors.maxColor);
-      canvas.drawLine(Offset(x, y), Offset(x - lineSize, y), linePaint);
-      tp.paint(canvas, Offset(x - tp.width - lineSize - lineToTextOffset, y - tp.height / 2));
-    }
+    marker(mMainMinIndex, mMainLowMinValue, style.colors.minColor);
+    marker(mMainMaxIndex, mMainHighMaxValue, style.colors.maxColor);
   }
 
   @override
   void drawNowPrice(Canvas canvas) {
-    if (priceLevels.isNotEmpty) {
-      if (!separateSelection) _drawPriceLevels(canvas);
-    } else {
-      _drawCurrentPrice(canvas);
-    }
+    if (!separateSelection) _drawPriceLevels(canvas);
   }
 
-  void _drawCurrentPrice(Canvas canvas) {
-    if (!showNowPrice || data == null) return;
+  Rect? _drawCurrentPrice(Canvas canvas, double? selectedX, Rect? callout) {
+    if (!showNowPrice || data == null) return null;
 
     double value = data!.last.close;
     double y = getMainY(value);
@@ -394,23 +384,33 @@ class ChartPainter extends BaseChartPainter {
       ..color = value >= data!.last.open ? style.colors.nowPriceUp : style.colors.nowPriceDown;
     _drawHorizontal(canvas, y, nowPricePaint, style.nowPriceLineLength, style.nowPriceLineSpan);
 
-    // Paint the label over the line.
-    TextPainter tp = getTextPainter(format(value), style.colors.nowPriceText);
-
-    double offsetX;
-    switch (style.main.yAxisAlignment) {
-      case VerticalTextAlignment.left:
-        offsetX = 0;
-        break;
-
-      case VerticalTextAlignment.right:
-        offsetX = mWidth - tp.width;
-        break;
+    // The panel switches sides during inspection. Keep the marker on the
+    // free edge, moving only its label if the selected price is nearby.
+    final text = getTextPainter(format(value), style.colors.nowPriceText);
+    if (selectedX != null && text.width > mWidth - infoDialogWidth - style.select.margin.left) {
+      text.dispose();
+      return null;
     }
-
-    double top = y - tp.height / 2;
-    canvas.drawRect(Rect.fromLTRB(offsetX, top, offsetX + tp.width, top + tp.height), nowPricePaint);
-    tp.paint(canvas, Offset(offsetX, top));
+    final left = selectedX == null
+        ? style.main.yAxisAlignment == VerticalTextAlignment.left
+        : selectedX < mWidth / 2;
+    var rect = Rect.fromLTWH(left ? 0 : mWidth - text.width, y - text.height / 2, text.width, text.height);
+    if (callout != null && rect.overlaps(callout)) {
+      final above = callout.top - text.height;
+      final below = callout.bottom;
+      final fitsAbove = above >= mMainRect.top;
+      final fitsBelow = below + text.height <= mMainRect.bottom;
+      if (!fitsAbove && !fitsBelow) {
+        text.dispose();
+        return null;
+      }
+      final top = fitsAbove && (!fitsBelow || y < callout.center.dy) ? above : below;
+      rect = rect.shift(Offset(0, top - rect.top));
+    }
+    canvas.drawRect(rect, nowPricePaint);
+    text.paint(canvas, rect.topLeft);
+    text.dispose();
+    return rect;
   }
 
   /// For TrendLine
@@ -460,29 +460,47 @@ class ChartPainter extends BaseChartPainter {
     }
   }
 
-  // During inspection keep labels between the panel and the price callout,
-  // on the wider side of the selected point.
-  Rect _levelLabelArea() {
-    if (!showInfoDialog || !(isLongPress || (isTapShowInfoDialog && isOnTap))) return mMainRect;
-    final index = calculateSelectedX(selectX);
-    final x = translateXtoX(getX(index));
+  // Reserve the price markers only on rows they actually occupy.
+  Rect _levelLabelArea(double? x, Rect row, Rect? callout, Rect? current) {
+    if (x == null) return row;
     final panelLeft = x >= mWidth / 2;
     final panel = style.select.margin.left + infoDialogWidth + 4;
-    final text = getTextPainter(format(getItem(index).close), style.select.colors.text);
-    final callout = text.width + 18;
-    text.dispose();
-    final left = panelLeft ? panel : callout;
-    final right = mWidth - (panelLeft ? callout : panel);
+    var edge = 0.0;
+    if (callout != null && row.overlaps(callout)) edge = callout.width;
+    if (current != null && row.overlaps(current.inflate(2))) edge = max(edge, current.width + 4);
+    final left = panelLeft ? panel : edge;
+    final right = mWidth - (panelLeft ? edge : panel);
     final gap = style.select.dot.diameter / 2 + 2;
     if (x - left > right - x) {
-      return Rect.fromLTRB(left, mMainRect.top, min(right, x - gap), mMainRect.bottom);
+      return Rect.fromLTRB(left, row.top, min(right, x - gap), row.bottom);
     }
-    return Rect.fromLTRB(max(left, x + gap), mMainRect.top, right, mMainRect.bottom);
+    return Rect.fromLTRB(max(left, x + gap), row.top, right, row.bottom);
   }
 
   void _drawPriceLevels(Canvas canvas) {
-    final area = _levelLabelArea();
-    final labels = <({double y, TextPainter text, Color color})>[];
+    if (!_hasPanel && priceLevels.isEmpty) {
+      if (showNowPrice) _drawCurrentPrice(canvas, null, null);
+      return;
+    }
+    List<Rect>? occupied;
+    double? selectedX;
+    Rect? callout;
+    if (_hasPanel) {
+      final index = calculateSelectedX(selectX);
+      selectedX = translateXtoX(getX(index));
+      final margin = style.select.margin;
+      final panelX = selectedX < mWidth / 2 ? mWidth - infoDialogWidth - margin.left : margin.left;
+      occupied = [Rect.fromLTRB(panelX, margin.top, panelX + infoDialogWidth, mMainRect.bottom)];
+      final price = getItem(index).close;
+      final text = getTextPainter(format(price), style.select.colors.text);
+      final width = text.width + 18;
+      final height = text.height + 10;
+      callout = Rect.fromLTWH(selectedX < mWidth / 2 ? 0 : mWidth - width,
+          getMainY(price) - height / 2, width, height);
+      occupied.add(callout);
+      text.dispose();
+    }
+    final labels = <({double y, TextPainter text, ChartPriceLevel level, String value})>[];
     var remaining = mMainRect.height;
     const gap = 2.0;
     for (final level in priceLevels) {
@@ -497,40 +515,48 @@ class ChartPainter extends BaseChartPainter {
       _drawHorizontal(canvas, y, paint, line.length, line.span);
 
       // Give earlier labels priority when the panel is too short for all of them.
-      if (remaining <= 0 || area.width <= 8) continue;
+      if (remaining <= 0) continue;
       final prefix = level.label.isEmpty ? '' : '${level.label} ';
-      final text = TextPainter(
-        text: TextSpan(text: '$prefix${format(price)}', style: getTextStyle(level.textColor)),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: area.width - 8);
+      final value = format(price);
+      final text = getTextPainter('$prefix$value', level.textColor);
       if (text.height + 4 > remaining) {
         text.dispose();
         continue;
       }
-      labels.add((y: y, text: text, color: line.color));
+      labels.add((y: y, text: text, level: level, value: value));
       remaining -= text.height + 4 + gap;
     }
 
-    // Draw the current price before filling labels on the opposite side.
-    _drawCurrentPrice(canvas);
+    // The current price takes precedence over custom level labels.
+    final current = _drawCurrentPrice(canvas, selectedX, callout);
+    if (current != null) occupied?.add(current);
 
     // Reserve room below for all remaining labels, never moving the lines.
     labels.sort((a, b) => a.y.compareTo(b.y));
     var top = mMainRect.top;
     var latest = top + remaining + gap;
     for (final label in labels) {
-      final text = label.text;
+      var text = label.text;
       final height = text.height + 4;
       final y = (label.y - height / 2).clamp(top, latest);
-      final x = style.main.yAxisAlignment == VerticalTextAlignment.right ? area.left : area.right - text.width - 8;
-      canvas.drawRect(Rect.fromLTWH(x, y, text.width + 8, height), Paint()..color = label.color);
-      text.paint(canvas, Offset(x + 4, y + 2));
+      final area = _levelLabelArea(selectedX, Rect.fromLTWH(0, y, mWidth, height), callout, current);
+      // Never show a truncated price. Drop the name first, then the label.
+      if (text.width + 8 > area.width && label.level.label.isNotEmpty) {
+        text.dispose();
+        text = getTextPainter(label.value, label.level.textColor);
+      }
+      if (text.width + 8 <= area.width) {
+        final x = style.main.yAxisAlignment == VerticalTextAlignment.right ? area.left : area.right - text.width - 8;
+        final rect = Rect.fromLTWH(x, y, text.width + 8, height);
+        occupied?.add(rect);
+        canvas.drawRect(rect, Paint()..color = label.level.line.color);
+        text.paint(canvas, Offset(x + 4, y + 2));
+      }
       text.dispose();
       top = y + height + gap;
       latest += height + gap;
     }
+    if (occupied != null) _drawExtrema(canvas, occupied);
   }
 
   // Horizontal overlays use logical screen pixels, independent of candle zoom.

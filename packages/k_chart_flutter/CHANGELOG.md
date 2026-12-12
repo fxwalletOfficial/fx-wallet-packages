@@ -23,6 +23,7 @@
 
 ## [Unreleased]
 
+- FIX: Keep the current price clear of the details panel and crosshair, hide conflicting high and low markers during inspection, and avoid truncating level prices.
 - FIX: Show the selected candle and its details on the same frame and stop repainting when a tap or long press is stationary.
 - FIX: Reuse the candle layer during long-press movement and skip updates within a candle. Keep the scrollable details panel clear of page insets and move level labels out from under it.
 - FIX: Draw horizontal lines in screen pixels across the visible chart at every zoom level.

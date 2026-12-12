@@ -109,10 +109,12 @@ Widget liveChart(List<KLineEntity> candles) => SizedBox(
   `priceFormat`, prices use `dataFormat` when supplied, otherwise each price
   uses its own decimal representation. Use a formatter for fixed trailing zeros.
 - Levels outside the main renderer's price range are hidden. Labels sit opposite
-  the price axis and move vertically to avoid one another. During inspection,
-  labels use the space between the details panel and the crosshair price marker.
-  When height is limited,
-  earlier labels take priority. All in-range lines stay at their original prices.
+  the price axis and move vertically to avoid one another. With the details panel
+  open, the current price uses the opposite edge and clears the crosshair price.
+  High and low markers that would overlap the panel or price labels are hidden
+  during inspection. When space is tight, level labels drop the name first.
+  A label that cannot fit the full price is omitted. Earlier levels take priority
+  when height is limited. All in-range lines stay at their original prices.
   A nonpositive dash length or gap draws a solid line.
 
 ## Example

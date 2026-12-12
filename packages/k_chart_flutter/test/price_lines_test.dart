@@ -8,6 +8,10 @@ const cross = Color(0xffff00ff);
 class Lines extends Fake implements Canvas {
   final segments = <Color, List<Rect>>{};
   final labels = <Color, List<Rect>>{};
+  final callouts = <Rect>[];
+  @override
+  void drawPath(Path path, Paint paint) => callouts.add(path.getBounds());
+
   Offset? dot;
 
   @override
@@ -53,16 +57,23 @@ KLineEntity candle(int i) => KLineEntity.fromCustom(
 ChartPainter paintChart(Lines canvas, List<KLineEntity> data,
     {double zoom = 1,
     bool solid = false,
+    bool panel = false,
+    bool overlay = false,
+    double selection = 180,
+    VerticalTextAlignment axis = VerticalTextAlignment.left,
     bool showNowPrice = true,
     List<ChartPriceLevel> levels = const [],
     String Function(double)? priceFormat,
     double height = 210}) {
   final painter = ChartPainter(
     style: ChartStyle(
+        main: MainRendererStyle(yAxisAlignment: axis),
         colors: const ChartColors(nowPriceUp: now),
         select: ChartSelectStyle(
+            width: 145,
             x: ChartCrossLineStyle(color: cross, span: solid ? 0 : 5))),
     priceLevels: levels,
+    showInfoDialog: panel,
     showNowPrice: showNowPrice,
     priceFormat: priceFormat,
     lines: const [],
@@ -72,7 +83,7 @@ ChartPainter paintChart(Lines canvas, List<KLineEntity> data,
     scaleX: zoom,
     scrollX: 0.0,
     isLongPass: true,
-    selectX: 180.0,
+    selectX: selection,
     xFrontPadding: 58,
     isOnTap: false,
     isTapShowInfoDialog: false,
@@ -80,12 +91,115 @@ ChartPainter paintChart(Lines canvas, List<KLineEntity> data,
     volHidden: true,
     secondaryState: SecondaryState.NONE,
   );
-  painter.paint(canvas, Size(360, height));
+  final size = Size(360, height);
+  if (overlay) {
+    painter.prepareLayout(size);
+    painter.prepareSelectionOverlay();
+  }
+  painter.paint(canvas, size);
+  if (overlay) painter.paintSelection(canvas, size);
   return painter;
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final axis in VerticalTextAlignment.values) {
+    for (final overlay in [false, true]) {
+      test(
+          'current price clears the panel and callout ($axis, overlay $overlay)',
+          () {
+        final lines = Lines();
+        final left = axis == VerticalTextAlignment.left;
+        final p = paintChart(lines, List.generate(500, candle),
+            panel: true,
+            overlay: overlay,
+            axis: axis,
+            selection: left ? 220 : 120);
+        final panel = Rect.fromLTWH(left ? 4 : 211, 25, 145, 110);
+        final label = lines.labels[now]!.single;
+        expect(label.overlaps(panel), isFalse);
+        expect(label.overlaps(lines.callouts.last), isFalse);
+        expect(lines.segments[now]!.first.top, p.getMainY(10.12345));
+      });
+    }
+  }
+
+  test('inspection keeps the complete price when the level name is too wide',
+      () {
+    const color = Color(0xff0000ff);
+    final lines = Lines();
+    final p = paintChart(lines, List.generate(500, candle),
+        panel: true,
+        overlay: true,
+        selection: 217,
+        axis: VerticalTextAlignment.right,
+        priceFormat: (v) => v.toStringAsFixed(6),
+        levels: const [
+          ChartPriceLevel(
+              price: 9.123456,
+              label: 'Long target name',
+              line: ChartCrossLineStyle(color: color))
+        ]);
+    final label = lines.labels[color]!.single;
+    final price = p.getTextPainter('9.123456', null);
+    expect(label.width, price.width + 8);
+    price.dispose();
+    expect(label.left, greaterThanOrEqualTo(153));
+    expect(label.right, lessThanOrEqualTo(360));
+    expect(label.overlaps(lines.labels[now]!.single), isFalse);
+    expect(lines.labels[now]!.single.overlaps(lines.callouts.last), isFalse);
+    expect(lines.segments[color]!.first.top, p.getMainY(9.123456));
+  });
+
+  test('inspection suppresses a high marker hidden by the current price', () {
+    final data = List.generate(500, candle);
+    data[474].high = 12;
+    data[481].low = 8;
+    data.last
+      ..close = 12
+      ..high = 12;
+    final lines = Lines();
+    final p = paintChart(lines, data,
+        panel: true,
+        overlay: true,
+        selection: 120,
+        axis: VerticalTextAlignment.right,
+        priceFormat: (v) => v.toStringAsFixed(6));
+    final high = p.getMainY(12);
+    final bounds = lines.labels[now]!.single;
+    expect(bounds.center.dy, high);
+    expect(lines.segments[p.style.colors.minColor]!.where((r) => r.top == high),
+        isEmpty);
+    expect(
+        lines.segments[p.style.colors.minColor]!
+            .where((r) => r.top == p.getMainY(8)),
+        hasLength(1));
+  });
+
+  test('a value too wide for the chart leaves its line intact', () {
+    const color = Color(0xff0000ff);
+    final lines = Lines();
+    paintChart(lines, List.generate(500, candle),
+        showNowPrice: false,
+        priceFormat: (v) => '9' * 40,
+        levels: const [
+          ChartPriceLevel(
+              price: 10, line: ChartCrossLineStyle(color: color, span: 0))
+        ]);
+    expect(lines.labels[color], isNull);
+    expect(lines.segments[color], hasLength(1));
+  });
+
+  test(
+      'an oversized current price keeps its line without painting under the panel',
+      () {
+    final lines = Lines();
+    paintChart(lines, List.generate(500, candle),
+        panel: true, selection: 120, priceFormat: (v) => '9' * 24);
+    expect(lines.labels[now], isNull);
+    expect(lines.segments[now], isNotEmpty);
+  });
+
   for (final count in [500, 5000]) {
     for (final zoom in [0.5, 1.0, 2.2]) {
       test('$count candles at $zoom×: only visible dashes are drawn', () {
