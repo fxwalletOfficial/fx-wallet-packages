@@ -23,6 +23,7 @@
 
 ## [0.3.0]
 
+- FIX: Keep price level labels clear of the crosshair price even when the details panel is hidden.
 - FIX: Avoid a paint error on very short charts. If a data refresh removes the selected candle during a long press, keep the selection dismissed on release.
 - FIX: Keep the current price clear of the details panel and crosshair, hide conflicting high and low markers during inspection, and avoid truncating level prices.
 - FIX: Show the selected candle and its details on the same frame and stop repainting when a tap or long press is stationary.

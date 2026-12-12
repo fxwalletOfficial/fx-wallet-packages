@@ -114,6 +114,40 @@ void main() {
   for (final axis in VerticalTextAlignment.values) {
     for (final overlay in [false, true]) {
       test(
+          'levels clear the crosshair without a panel ($axis, overlay $overlay)',
+          () {
+        const color = Color(0xff0000ff);
+        const otherColor = Color(0xff00ffff);
+        final lines = Lines();
+        final p = paintChart(lines, List.generate(500, candle),
+            overlay: overlay,
+            axis: axis,
+            selection: axis == VerticalTextAlignment.left ? 220 : 120,
+            levels: const [
+              ChartPriceLevel(
+                  price: 10.13,
+                  label: 'Entry',
+                  line: ChartCrossLineStyle(color: color, span: 0)),
+              ChartPriceLevel(
+                  price: 9.5, line: ChartCrossLineStyle(color: otherColor))
+            ]);
+        final label = lines.labels[color]!.single;
+        final callout = lines.callouts.last;
+        expect(label.overlaps(callout), isFalse);
+        expect(label.overlaps(lines.labels[now]!.single), isFalse);
+        final text = p.getTextPainter('Entry 10.13', null);
+        expect(label.width, text.width + 8);
+        text.dispose();
+        expect(lines.segments[color]!.single.top, p.getMainY(10.13));
+        final other = lines.labels[otherColor]!.single;
+        if (axis == VerticalTextAlignment.left) {
+          expect(other.right, 360);
+        } else {
+          expect(other.left, 0);
+        }
+      });
+
+      test(
           'current price clears the panel and callout ($axis, overlay $overlay)',
           () {
         final lines = Lines();

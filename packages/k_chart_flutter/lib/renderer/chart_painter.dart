@@ -207,7 +207,7 @@ class ChartPainter extends BaseChartPainter {
     if (isTrendLine) drawTrendLines(canvas, size);
     canvas.restore();
 
-    if (!separateSelection && (isLongPress || (isTapShowInfoDialog && isOnTap)) && !isTrendLine) drawCrossLine(canvas, size);
+    if (!separateSelection && _hasSelection && !isTrendLine) drawCrossLine(canvas, size);
   }
 
   void paintSelection(Canvas canvas, Size size) {
@@ -215,7 +215,6 @@ class ChartPainter extends BaseChartPainter {
     canvas.clipRect(Offset.zero & size);
     drawCrossLine(canvas, size);
     drawText(canvas, data!.last, 5);
-    if (!_hasPanel) _drawPriceLevels(canvas);
     drawCrossLineText(canvas, size);
     canvas.restore();
   }
@@ -262,7 +261,6 @@ class ChartPainter extends BaseChartPainter {
     final point = getItem(index);
 
     final tp = getTextPainter(format(point.close), style.select.colors.text);
-    if (_hasPanel) _drawPriceLevels(canvas, selectedText: tp);
     double textHeight = tp.height;
     double textWidth = tp.width;
 
@@ -271,40 +269,36 @@ class ChartPainter extends BaseChartPainter {
     double r = textHeight / 2 + w2;
     double y = getMainY(point.close);
     double x;
-    bool isLeft = false;
-    if (translateXtoX(getX(index)) < mWidth / 2) {
-      isLeft = false;
+    final selectedX = translateXtoX(getX(index));
+    final isLeft = selectedX >= mWidth / 2;
+    final path = Path();
+    if (!isLeft) {
       x = 1;
-      Path path = new Path();
       path.moveTo(x, y - r);
       path.lineTo(x, y + r);
       path.lineTo(textWidth + 2 * w1, y + r);
       path.lineTo(textWidth + 2 * w1 + w2, y);
       path.lineTo(textWidth + 2 * w1, y - r);
-      path.close();
-      canvas.drawPath(path, selectPointPaint);
-      canvas.drawPath(path, selectorBorderPaint);
-      tp.paint(canvas, Offset(x + w1, y - textHeight / 2));
     } else {
-      isLeft = true;
       x = mWidth - textWidth - 1 - 2 * w1 - w2;
-      Path path = new Path();
       path.moveTo(x, y);
       path.lineTo(x + w2, y + r);
       path.lineTo(mWidth - 2, y + r);
       path.lineTo(mWidth - 2, y - r);
       path.lineTo(x + w2, y - r);
-      path.close();
-      canvas.drawPath(path, selectPointPaint);
-      canvas.drawPath(path, selectorBorderPaint);
-      tp.paint(canvas, Offset(x + w1 + w2, y - textHeight / 2));
     }
+    path.close();
+    // The price callout is visible even when the details panel is disabled.
+    _drawPriceLevels(canvas, selectedX: selectedX, callout: path.getBounds().inflate(2));
+    canvas.drawPath(path, selectPointPaint);
+    canvas.drawPath(path, selectorBorderPaint);
+    tp.paint(canvas, Offset(x + w1 + (isLeft ? w2 : 0), y - textHeight / 2));
 
     tp.dispose();
     final dateTp = getTextPainter(getDate(point.time), style.select.colors.text);
     textWidth = dateTp.width;
     r = textHeight / 2;
-    x = translateXtoX(getX(index));
+    x = selectedX;
     y = size.height - style.main.padding.bottom;
 
     if (x < textWidth + 2 * w1) {
@@ -325,7 +319,7 @@ class ChartPainter extends BaseChartPainter {
   @override
   void drawText(Canvas canvas, KLineEntity data, double x) {
     //长按显示按中的数据
-    if (isLongPress || (isTapShowInfoDialog && isOnTap)) {
+    if (_hasSelection) {
       var index = calculateSelectedX(selectX);
       data = getItem(index);
     }
@@ -357,12 +351,12 @@ class ChartPainter extends BaseChartPainter {
     super.prepareLayout(size);
   }
 
-  bool get _hasPanel => showInfoDialog && (isLongPress || (isTapShowInfoDialog && isOnTap));
+  bool get _hasSelection => isLongPress || (isTapShowInfoDialog && isOnTap);
 
   @override
   void drawMaxAndMin(Canvas canvas) {
     // Panel and price bounds are known only when the selection is painted.
-    if (!_hasPanel) _drawExtrema(canvas, const []);
+    if (!_hasSelection) _drawExtrema(canvas, const []);
   }
 
   void _drawExtrema(Canvas canvas, List<Rect> occupied) {
@@ -415,7 +409,7 @@ class ChartPainter extends BaseChartPainter {
     if (showNowPrice && data != null) {
       _drawHorizontal(canvas, _currentPriceY, _currentPaint, style.nowPriceLineLength, style.nowPriceLineSpan);
     }
-    if (!separateSelection && !_hasPanel) _drawPriceLevels(canvas);
+    if (!separateSelection && !_hasSelection) _drawPriceLevels(canvas);
   }
 
   Paint get _currentPaint => nowPricePaint
@@ -505,13 +499,24 @@ class ChartPainter extends BaseChartPainter {
   // Reserve the price markers only on rows they actually occupy.
   Rect _levelLabelArea(double? x, Rect row, Rect? callout, Rect? current) {
     if (x == null) return row;
-    final panelLeft = x >= mWidth / 2;
-    final panel = style.select.margin.left + infoDialogWidth + 4;
-    var edge = 0.0;
-    if (callout != null && row.overlaps(callout)) edge = callout.width;
-    if (current != null && row.overlaps(current.inflate(2))) edge = max(edge, current.width + 4);
-    final left = panelLeft ? panel : edge;
-    final right = mWidth - (panelLeft ? edge : panel);
+    final panel = showInfoDialog ? style.select.margin.left + infoDialogWidth + 4 : 0.0;
+    var left = x >= mWidth / 2 ? panel : 0.0;
+    var right = x >= mWidth / 2 ? mWidth : mWidth - panel;
+    if (callout != null && row.overlaps(callout)) {
+      if (x < mWidth / 2) {
+        left = callout.right;
+      } else {
+        right = callout.left;
+      }
+    }
+    if (current != null && row.overlaps(current.inflate(2))) {
+      if (current.left == 0) {
+        left = max(left, current.right + 4);
+      } else {
+        right = min(right, current.left - 4);
+      }
+    }
+    if (left == 0 && right == mWidth) return row;
     final gap = style.select.dot.diameter / 2 + 2;
     if (x - left > right - x) {
       return Rect.fromLTRB(left, row.top, min(right, x - gap), row.bottom);
@@ -519,26 +524,19 @@ class ChartPainter extends BaseChartPainter {
     return Rect.fromLTRB(max(left, x + gap), row.top, right, row.bottom);
   }
 
-  void _drawPriceLevels(Canvas canvas, {TextPainter? selectedText}) {
-    if (selectedText == null && priceLevels.isEmpty) {
+  void _drawPriceLevels(Canvas canvas, {double? selectedX, Rect? callout}) {
+    if (selectedX == null && priceLevels.isEmpty) {
       if (showNowPrice) _drawCurrentPrice(canvas, null, null);
       return;
     }
     List<Rect>? occupied;
-    double? selectedX;
-    Rect? callout;
-    if (selectedText != null) {
-      final index = calculateSelectedX(selectX);
-      selectedX = translateXtoX(getX(index));
-      final margin = style.select.margin;
-      final panelX = selectedX < mWidth / 2 ? mWidth - infoDialogWidth - margin.left : margin.left;
-      occupied = [Rect.fromLTRB(panelX, margin.top, panelX + infoDialogWidth, mMainRect.bottom)];
-      final price = getItem(index).close;
-      final width = selectedText.width + 18;
-      final height = selectedText.height + 10;
-      callout = Rect.fromLTWH(selectedX < mWidth / 2 ? 0 : mWidth - width,
-          getMainY(price) - height / 2, width, height);
-      occupied.add(callout);
+    if (selectedX != null && callout != null) {
+      occupied = [callout];
+      if (showInfoDialog) {
+        final margin = style.select.margin;
+        final panelX = selectedX < mWidth / 2 ? mWidth - infoDialogWidth - margin.left : margin.left;
+        occupied.add(Rect.fromLTRB(panelX, margin.top, panelX + infoDialogWidth, mMainRect.bottom));
+      }
     }
     final labels = <({double y, TextPainter text, ChartPriceLevel level, String value})>[];
     var remaining = mMainRect.height;
@@ -562,7 +560,7 @@ class ChartPainter extends BaseChartPainter {
     }
 
     // The current price takes precedence over custom level labels.
-    final current = _drawCurrentPrice(canvas, selectedX, callout);
+    final current = _drawCurrentPrice(canvas, showInfoDialog ? selectedX : null, callout);
     if (current != null) occupied?.add(current);
 
     // Reserve room below for all remaining labels, never moving the lines.
