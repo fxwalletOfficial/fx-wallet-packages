@@ -21,7 +21,7 @@
 - FEAT: `KChartWidget.xFrontPadding` accepts `null` to size the room right of the newest candle to the widest price label the main chart paints when scrolled to the newest candle (the now price and the axis prices in view) plus 8px, at every zoom. The default stays 100.
 - DOCS: `ChartStyle.dataFontSize` drives the price axis; `RendererStyle.fontSize` only sizes the indicator text.
 
-## [Unreleased]
+## [0.3.0]
 
 - FIX: Keep the current price clear of the details panel and crosshair, hide conflicting high and low markers during inspection, and avoid truncating level prices.
 - FIX: Show the selected candle and its details on the same frame and stop repainting when a tap or long press is stationary.

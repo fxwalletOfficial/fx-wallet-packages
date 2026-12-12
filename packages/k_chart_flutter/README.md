@@ -12,7 +12,7 @@ A high-performance, interactive candlestick (K-line) and line chart widget for F
 
 ```yaml
 dependencies:
-  k_chart_flutter: ^1.0.0
+  k_chart_flutter: ^0.3.0
 ```
 
 ## Quick Start
