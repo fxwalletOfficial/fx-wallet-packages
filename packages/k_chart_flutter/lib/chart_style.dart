@@ -305,6 +305,22 @@ class ChartSelectStyle {
   });
 }
 
+/// An optional horizontal price line with a label opposite the price axis.
+/// The line color also fills the label. An empty [label] shows just the price.
+class ChartPriceLevel {
+  final double price;
+  final String label;
+  final ChartCrossLineStyle line;
+  final Color textColor;
+
+  const ChartPriceLevel({
+    required this.price,
+    this.label = '',
+    this.line = const ChartCrossLineStyle(color: Color(0xff3566a8)),
+    this.textColor = const Color(0xffffffff),
+  });
+}
+
 class ChartCrossLineStyle {
   /// Cross line width.
   final double width;

@@ -17,13 +17,11 @@ class NumberUtil {
   }
 
   static int getDecimalLength(double b) {
-    String s = b.toString();
-    int dotIndex = s.indexOf(".");
-    if (dotIndex < 0) {
-      return 0;
-    } else {
-      return s.length - dotIndex - 1;
-    }
+    final parts = b.toString().split('e');
+    final dot = parts.first.indexOf('.');
+    final digits = dot < 0 ? 0 : parts.first.length - dot - 1;
+    final exponent = parts.length == 1 ? 0 : int.parse(parts.last);
+    return max(0, digits - exponent);
   }
 
   static int getMaxDecimalLength(double a, double b, double c, double d) {
