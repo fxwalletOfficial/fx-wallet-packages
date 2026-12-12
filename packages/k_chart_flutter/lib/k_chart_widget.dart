@@ -147,6 +147,7 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
       isLine: widget.isLine,
       hideGrid: widget.hideGrid,
       showNowPrice: widget.showNowPrice,
+      showInfoDialog: widget.showInfoDialog && !widget.isLine,
       maDayList: widget.maDayList,
       dataFormat: widget.dataFormat,
       priceFormat: widget.priceFormat,
@@ -157,9 +158,11 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
       builder: (context, constraints) {
         mHeight = constraints.maxHeight;
         mWidth = constraints.maxWidth;
-        final selected = _layout(_painter, constraints.biggest);
+        var selected = _layout(_painter, constraints.biggest);
+        final chart = CustomPaint(size: Size.infinite, painter: _painter);
+        final background = _painter.separateSelection ? RepaintBoundary(child: chart) : chart;
 
-        return GestureDetector(
+        return StatefulBuilder(builder: (_, updateSelection) => GestureDetector(
           onTapUp: (details) {
             _stopAnimation();
             if (isLongPress || (isOnTap && widget.isTapShowInfoDialog)) {
@@ -213,10 +216,20 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
           },
           onLongPressStart: _onLongPressStart,
           onLongPressMoveUpdate: (details) {
-            if ((mSelectX != details.localPosition.dx || mSelectY != details.globalPosition.dy) && !widget.isTrendLine) {
-              mSelectX = details.localPosition.dx;
-              mSelectY = details.localPosition.dy;
-              notifyChanged();
+            if (!widget.isTrendLine) {
+              final x = details.localPosition.dx;
+              if (!_painter.separateSelection) {
+                mSelectX = x;
+                notifyChanged();
+                return;
+              }
+              final index = _painter.calculateSelectedX(x);
+              if (index == selected) return;
+              updateSelection(() {
+                selected = index;
+                mSelectX = _painter.selectX = x;
+                _rememberAnchor(_painter, index, x);
+              });
             }
             if (widget.isTrendLine) {
               mSelectX = mSelectX + (details.localPosition.dx - changeInXPosition!);
@@ -240,12 +253,14 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
           },
           child: Stack(
             children: [
-              CustomPaint(size: Size(double.infinity, double.infinity), painter: _painter),
-              if (widget.showInfoDialog && !widget.isLine && selected != null)
-                _buildInfoDialog(_painter, selected)
+              background,
+              if (_painter.separateSelection)
+                CustomPaint(size: Size.infinite, painter: _SelectionPainter(_painter)),
+              if (_painter.showInfoDialog && selected != null)
+                _buildInfoDialog(_painter, selected!)
             ]
           )
-        );
+        ));
       }
     );
   }
@@ -296,14 +311,24 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
         return null;
       }
     }
-    painter.updateViewport();
+    if (isLongPress && !widget.isTrendLine) {
+      painter.prepareSelectionOverlay();
+    } else {
+      painter.updateViewport();
+    }
     final selected = inspecting ? painter.calculateSelectedX(painter.selectX) : null;
-    final index = selected ?? painter.mStartIndex;
-    final time = data[index].time;
-    _anchor = time == null || (!inspecting && following)
-        ? null
-        : (time: time, index: index, x: painter.translateXtoX(painter.getX(index)), pointer: inspecting ? mSelectX : null);
+    if (inspecting || !following) {
+      _rememberAnchor(painter, selected ?? painter.mStartIndex, inspecting ? mSelectX : null);
+    } else {
+      _anchor = null;
+    }
     return selected;
+  }
+
+  void _rememberAnchor(ChartPainter painter, int index, double? pointer) {
+    final time = painter.getItem(index).time;
+    _anchor = time == null ? null :
+        (time: time, index: index, x: painter.translateXtoX(painter.getX(index)), pointer: pointer);
   }
 
   Widget _buildInfoDialog(ChartPainter painter, int index) {
@@ -329,7 +354,8 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
       if (entityAmount != null) entityAmount.toInt().toString()
     ];
     final edge = _style.select.margin.left;
-    final width = _style.select.width ?? mWidth / 3;
+    final width = painter.infoDialogWidth;
+    final translations = widget.translations.of(context);
 
     return Container(
       margin:  EdgeInsets.only(left: isLeft ? edge : mWidth - width - edge, top: _style.select.margin.top),
@@ -340,31 +366,35 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
         border: Border.all(color: _style.select.colors.border, width: 0.5),
         borderRadius: _style.select.radius
       ),
-      child: ListView.builder(
-        itemCount: infos.length,
-        shrinkWrap: true,
-        itemBuilder: (c, i) => _buildItem(infos[i], widget.translations.of(c).byIndex(i))
+      child: Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          primary: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < infos.length; i++)
+                _buildItem(infos[i], translations.byIndex(i))
+            ]
+          )
+        )
       )
     );
   }
 
   Widget _buildItem(String info, String infoName) {
-    return Material(
-      color: Colors.transparent,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Flexible(child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(infoName, style: TextStyle(color: _style.select.colors.text, fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
-          )),
-          Flexible(flex: 2, child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(info, style: TextStyle(color: _getItemColor(info), fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
-          ))
-        ]
-      )
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(infoName, style: TextStyle(color: _style.select.colors.text, fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
+        )),
+        Flexible(flex: 2, child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(info, style: TextStyle(color: _getItemColor(info), fontSize: _style.select.fontSize, fontFamily: _style.fontFamily))
+        ))
+      ]
     );
   }
 
@@ -438,6 +468,17 @@ class _KChartWidgetState extends State<KChartWidget> with TickerProviderStateMix
       notifyChanged();
     }
   }
+}
+
+class _SelectionPainter extends CustomPainter {
+  final ChartPainter chart;
+  _SelectionPainter(this.chart);
+
+  @override
+  void paint(Canvas canvas, Size size) => chart.paintSelection(canvas, size);
+
+  @override
+  bool shouldRepaint(_SelectionPainter oldDelegate) => true;
 }
 
 enum MainState {

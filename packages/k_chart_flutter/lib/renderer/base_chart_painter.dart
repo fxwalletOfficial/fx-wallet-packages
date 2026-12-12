@@ -97,6 +97,16 @@ abstract class BaseChartPainter extends CustomPainter {
   }
 
   Size? _preparedSize;
+  bool _separateSelection = false;
+  bool get separateSelection => _separateSelection;
+
+  /// Prepare both layers before either can paint. A new data or layout pass
+  /// invalidates the shared geometry, even for an in-place candle update.
+  void prepareSelectionOverlay() {
+    calculateValue();
+    initChartRenderer();
+    _separateSelection = true;
+  }
 
   /// Measure once during layout so a widget overlay can use the same geometry
   /// as the next paint. Standalone painters still measure on every paint.
@@ -111,10 +121,13 @@ abstract class BaseChartPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Rect.fromLTRB(0, 0, size.width, size.height));
+    final prepared = _preparedSize == size && separateSelection;
     if (_preparedSize != size) prepareLayout(size);
     _preparedSize = null;
-    calculateValue();
-    initChartRenderer();
+    if (!prepared) {
+      calculateValue();
+      initChartRenderer();
+    }
 
     canvas.save();
     canvas.scale(1, 1);
@@ -125,11 +138,11 @@ abstract class BaseChartPainter extends CustomPainter {
       drawVerticalText(canvas);
       drawDate(canvas, size);
 
-      drawText(canvas, data!.last, 5);
+      if (!separateSelection) drawText(canvas, data!.last, 5);
       drawMaxAndMin(canvas);
       drawNowPrice(canvas);
 
-      if (isLongPress == true || (isTapShowInfoDialog && isOnTap)) drawCrossLineText(canvas, size);
+      if (!separateSelection && (isLongPress || (isTapShowInfoDialog && isOnTap))) drawCrossLineText(canvas, size);
     }
     canvas.restore();
   }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:k_chart_flutter/k_chart_flutter.dart';
 
+import 'price_lines_test.dart' show Lines;
+
 KLineEntity bar(int i) => KLineEntity.fromCustom(
     time: DateTime(2026, 1, 1, 0, i).millisecondsSinceEpoch,
     open: 90 + i / 100,
@@ -15,31 +17,38 @@ String price(double v) => v.toStringAsFixed(2);
 Widget chart(List<KLineEntity> data,
         {bool tap = false,
         bool now = true,
+        double height = 210,
+        double topInset = 0,
+        VerticalTextAlignment axis = VerticalTextAlignment.left,
         String Function(double)? format = price,
         String Function(double)? exact,
         List<ChartPriceLevel> levels = const []}) =>
     MaterialApp(
         home: Scaffold(
-            body: Center(
-                child: SizedBox(
-      width: 360,
-      height: 210,
-      child: KChartWidget(
-        data: data,
-        isTrendLine: false,
-        style: ChartStyle(select: const ChartSelectStyle(width: 170)),
-        isTapShowInfoDialog: tap,
-        showNowPrice: now,
-        xFrontPadding: null,
-        timeFormat: const [HH, ':', nn],
-        mainState: MainState.NONE,
-        secondaryState: SecondaryState.NONE,
-        volHidden: true,
-        dataFormat: format,
-        priceFormat: exact,
-        priceLevels: levels,
-      ),
-    ))));
+            body: MediaQuery(
+                data: MediaQueryData(padding: EdgeInsets.only(top: topInset)),
+                child: Center(
+                    child: SizedBox(
+                  width: 360,
+                  height: height,
+                  child: KChartWidget(
+                    data: data,
+                    isTrendLine: false,
+                    style: ChartStyle(
+                        main: MainRendererStyle(yAxisAlignment: axis),
+                        select: const ChartSelectStyle(width: 170)),
+                    isTapShowInfoDialog: tap,
+                    showNowPrice: now,
+                    xFrontPadding: null,
+                    timeFormat: const [HH, ':', nn],
+                    mainState: MainState.NONE,
+                    secondaryState: SecondaryState.NONE,
+                    volHidden: true,
+                    dataFormat: format,
+                    priceFormat: exact,
+                    priceLevels: levels,
+                  ),
+                )))));
 
 final target = find.byType(KChartWidget);
 ChartPainter painter(WidgetTester tester) => tester
@@ -71,6 +80,114 @@ Future<TestGesture> hold(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('motion within one candle does not rebuild the chart',
+      (tester) async {
+    final data = List.generate(500, bar);
+    await tester.pumpWidget(chart(data));
+    final gesture = await hold(tester);
+    final first = painter(tester);
+    final candle = selected(tester);
+    final x = candleX(tester, candle);
+    final origin = tester.getTopLeft(target);
+    await gesture.moveTo(origin + Offset(x + 1, 90));
+    await tester.pump();
+    expect(painter(tester), same(first));
+    await gesture.moveTo(origin + Offset(x + 12, 90));
+    await gesture.moveTo(origin + Offset(x, 90));
+    await tester.pump();
+    expect(selected(tester), candle);
+    await gesture.moveTo(origin + Offset(x + 11, 90));
+    await tester.pump();
+    expect(selected(tester).time, candle.time! + 60000);
+    expectPanel(selected(tester));
+    expect(painter(tester), same(first),
+        reason: 'Reuse candle geometry during inspection');
+    final updated = selected(tester)..close += .03;
+    await tester.pumpWidget(chart(data));
+    expect(painter(tester), isNot(same(first)));
+    expectPanel(updated);
+    await gesture.up();
+  });
+
+  testWidgets(
+      'long press paints the moving crosshair and levels separately from candles',
+      (tester) async {
+    const color = Color(0xff0000ff);
+    final data = List.generate(500, bar);
+    await tester.pumpWidget(chart(data, levels: const [
+      ChartPriceLevel(
+          price: 94.95, line: ChartCrossLineStyle(color: color, span: 0))
+    ]));
+    final gesture = await hold(tester);
+    final p = painter(tester);
+    final size = tester.getSize(target);
+    final background = Lines();
+    p.paint(background, size);
+    expect(background.dot, isNull);
+    expect(background.segments[color], isNull);
+    for (final dx in [33.0, -77.0]) {
+      await gesture.moveBy(Offset(dx, 0));
+      await tester.pump();
+      final canvas = Lines();
+      p.paintSelection(canvas, size);
+      final point = selected(tester);
+      expect(canvas.dot!.dx, closeTo(candleX(tester, point), 1e-6));
+      expect(canvas.dot!.dy, closeTo(p.getMainY(point.close), 1e-6));
+      expect(canvas.segments[color]!.single.top, p.getMainY(94.95));
+      expectPanel(point);
+    }
+    await gesture.up();
+    await tester.pump();
+    expect(painter(tester).separateSelection, isFalse);
+  });
+
+  testWidgets(
+      'chart details ignore page insets and still scroll on short charts',
+      (tester) async {
+    await tester.pumpWidget(
+        chart(List.generate(500, bar), tap: true, height: 90, topInset: 36));
+    await tester.tap(target);
+    await tester.pump();
+    final y =
+        tester.getTopLeft(find.text('Date')).dy - tester.getTopLeft(target).dy;
+    expect(y, inInclusiveRange(25, 32));
+    final scrollable =
+        find.descendant(of: target, matching: find.byType(Scrollable));
+    final position = tester.state<ScrollableState>(scrollable).position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    await tester.drag(scrollable, const Offset(0, -45));
+    await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(0));
+  });
+
+  for (final axis in VerticalTextAlignment.values) {
+    testWidgets('level labels clear the details panel with a $axis axis',
+        (tester) async {
+      const color = Color(0xff0000ff);
+      await tester.pumpWidget(chart(List.generate(500, bar),
+          tap: true,
+          axis: axis,
+          levels: const [
+            ChartPriceLevel(
+                price: 94.95, line: ChartCrossLineStyle(color: color, span: 0))
+          ]));
+      final right = axis == VerticalTextAlignment.right;
+      await tester
+          .tapAt(tester.getCenter(target) + Offset(right ? 35 : -35, 0));
+      await tester.pump();
+      final p = painter(tester);
+      final canvas = Lines();
+      p.paint(canvas, tester.getSize(target));
+      final label = canvas.labels[color]!.single;
+      final panel = tester
+          .getRect(
+              find.descendant(of: target, matching: find.byType(Scrollable)))
+          .shift(-tester.getTopLeft(target));
+      expect(label.overlaps(panel.inflate(4.5)), isFalse);
+      expect(canvas.segments[color]!.single.top, p.getMainY(94.95));
+    });
+  }
+
   for (final tap in [false, true]) {
     for (final now in [false, true]) {
       testWidgets(

@@ -40,6 +40,8 @@ class ChartPainter extends BaseChartPainter {
   final ChartStyle style;
   final bool hideGrid;
   final bool showNowPrice;
+  final bool showInfoDialog;
+  double get infoDialogWidth => style.select.width ?? mWidth / 3;
 
   final String Function(double value)? dataFormat;
   final String Function(double value)? priceFormat;
@@ -73,6 +75,7 @@ class ChartPainter extends BaseChartPainter {
     bool isLine = false,
     this.hideGrid = false,
     this.showNowPrice = true,
+    this.showInfoDialog = false,
     this.maDayList = const [5, 10, 20],
     this.dataFormat,
     this.priceFormat,
@@ -204,7 +207,17 @@ class ChartPainter extends BaseChartPainter {
     if (isTrendLine) drawTrendLines(canvas, size);
     canvas.restore();
 
-    if ((isLongPress || (isTapShowInfoDialog && isOnTap)) && !isTrendLine) drawCrossLine(canvas, size);
+    if (!separateSelection && (isLongPress || (isTapShowInfoDialog && isOnTap)) && !isTrendLine) drawCrossLine(canvas, size);
+  }
+
+  void paintSelection(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    drawCrossLine(canvas, size);
+    drawText(canvas, data!.last, 5);
+    if (priceLevels.isNotEmpty) _drawPriceLevels(canvas);
+    drawCrossLineText(canvas, size);
+    canvas.restore();
   }
 
   @override
@@ -361,7 +374,7 @@ class ChartPainter extends BaseChartPainter {
   @override
   void drawNowPrice(Canvas canvas) {
     if (priceLevels.isNotEmpty) {
-      _drawPriceLevels(canvas);
+      if (!separateSelection) _drawPriceLevels(canvas);
     } else {
       _drawCurrentPrice(canvas);
     }
@@ -447,7 +460,28 @@ class ChartPainter extends BaseChartPainter {
     }
   }
 
+  // During inspection keep labels between the panel and the price callout,
+  // on the wider side of the selected point.
+  Rect _levelLabelArea() {
+    if (!showInfoDialog || !(isLongPress || (isTapShowInfoDialog && isOnTap))) return mMainRect;
+    final index = calculateSelectedX(selectX);
+    final x = translateXtoX(getX(index));
+    final panelLeft = x >= mWidth / 2;
+    final panel = style.select.margin.left + infoDialogWidth + 4;
+    final text = getTextPainter(format(getItem(index).close), style.select.colors.text);
+    final callout = text.width + 18;
+    text.dispose();
+    final left = panelLeft ? panel : callout;
+    final right = mWidth - (panelLeft ? callout : panel);
+    final gap = style.select.dot.diameter / 2 + 2;
+    if (x - left > right - x) {
+      return Rect.fromLTRB(left, mMainRect.top, min(right, x - gap), mMainRect.bottom);
+    }
+    return Rect.fromLTRB(max(left, x + gap), mMainRect.top, right, mMainRect.bottom);
+  }
+
   void _drawPriceLevels(Canvas canvas) {
+    final area = _levelLabelArea();
     final labels = <({double y, TextPainter text, Color color})>[];
     var remaining = mMainRect.height;
     const gap = 2.0;
@@ -463,14 +497,14 @@ class ChartPainter extends BaseChartPainter {
       _drawHorizontal(canvas, y, paint, line.length, line.span);
 
       // Give earlier labels priority when the panel is too short for all of them.
-      if (remaining <= 0 || mWidth <= 8) continue;
+      if (remaining <= 0 || area.width <= 8) continue;
       final prefix = level.label.isEmpty ? '' : '${level.label} ';
       final text = TextPainter(
         text: TextSpan(text: '$prefix${format(price)}', style: getTextStyle(level.textColor)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
-      )..layout(maxWidth: mWidth - 8);
+      )..layout(maxWidth: area.width - 8);
       if (text.height + 4 > remaining) {
         text.dispose();
         continue;
@@ -490,7 +524,7 @@ class ChartPainter extends BaseChartPainter {
       final text = label.text;
       final height = text.height + 4;
       final y = (label.y - height / 2).clamp(top, latest);
-      final x = style.main.yAxisAlignment == VerticalTextAlignment.right ? 0.0 : mWidth - text.width - 8;
+      final x = style.main.yAxisAlignment == VerticalTextAlignment.right ? area.left : area.right - text.width - 8;
       canvas.drawRect(Rect.fromLTWH(x, y, text.width + 8, height), Paint()..color = label.color);
       text.paint(canvas, Offset(x + 4, y + 2));
       text.dispose();

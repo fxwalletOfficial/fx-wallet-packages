@@ -24,6 +24,7 @@
 ## [Unreleased]
 
 - FIX: Show the selected candle and its details on the same frame and stop repainting when a tap or long press is stationary.
+- FIX: Reuse the candle layer during long-press movement and skip updates within a candle. Keep the scrollable details panel clear of page insets and move level labels out from under it.
 - FIX: Draw horizontal lines in screen pixels across the visible chart at every zoom level.
 - FIX: Keep the inspected timestamp and historical viewport stable as candles change, history loads or measured padding changes.
 - FEAT: Add optional `priceLevels` with styled lines and collision-aware labels, without rescaling the chart.
