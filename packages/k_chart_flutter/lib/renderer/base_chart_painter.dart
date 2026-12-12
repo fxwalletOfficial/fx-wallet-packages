@@ -96,13 +96,23 @@ abstract class BaseChartPainter extends CustomPainter {
     else mFormats = [mm, '-', dd, ' ', HH, ':', nn];
   }
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.clipRect(Rect.fromLTRB(0, 0, size.width, size.height));
+  Size? _preparedSize;
+
+  /// Measure once during layout so a widget overlay can use the same geometry
+  /// as the next paint. Standalone painters still measure on every paint.
+  void prepareLayout(Size size) {
     mDisplayHeight = size.height - style.main.padding.top - style.main.padding.bottom;
     mWidth = size.width;
     initRect(size);
     initFrontPadding();
+    _preparedSize = size;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Rect.fromLTRB(0, 0, size.width, size.height));
+    if (_preparedSize != size) prepareLayout(size);
+    _preparedSize = null;
     calculateValue();
     initChartRenderer();
 
@@ -197,15 +207,20 @@ abstract class BaseChartPainter extends CustomPainter {
     mMainMaxIndex = 0;
     mMainMinIndex = 0;
     maxScrollX = getMinTranslateX().abs();
-    setTranslateXFromScrollX(scrollX);
-    mStartIndex = indexOfTranslateX(xToTranslateX(0));
-    mStopIndex = indexOfTranslateX(xToTranslateX(mWidth));
+    updateViewport();
     for (int i = mStartIndex; i <= mStopIndex; i++) {
       var item = data![i];
       getMainMaxMinValue(item, i);
       getVolMaxMinValue(item);
       getSecondaryMaxMinValue(item);
     }
+  }
+
+  /// Resolve the visible indices after measuring the padding and scroll offset.
+  void updateViewport() {
+    setTranslateXFromScrollX(scrollX);
+    mStartIndex = indexOfTranslateX(xToTranslateX(0));
+    mStopIndex = indexOfTranslateX(xToTranslateX(mWidth));
   }
 
   void getMainMaxMinValue(KLineEntity item, int i) {

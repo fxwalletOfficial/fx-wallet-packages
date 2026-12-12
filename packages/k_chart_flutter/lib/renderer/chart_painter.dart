@@ -12,7 +12,6 @@ import 'package:k_chart_flutter/renderer/secondary_renderer.dart';
 import 'package:k_chart_flutter/renderer/vol_renderer.dart';
 import 'package:k_chart_flutter/utils/axis_layout.dart';
 import 'package:k_chart_flutter/utils/date_format_util.dart';
-import 'package:k_chart_flutter/utils/number_util.dart';
 
 class TrendLine {
   final Offset p1;
@@ -43,6 +42,8 @@ class ChartPainter extends BaseChartPainter {
   final bool showNowPrice;
 
   final String Function(double value)? dataFormat;
+  final String Function(double value)? priceFormat;
+  final List<ChartPriceLevel> priceLevels;
 
   /// Main chart grid rows for this paint: [ChartStyle.gridRows], or fewer when
   /// the rows are too short for the price labels. See [fitGridRows].
@@ -73,7 +74,9 @@ class ChartPainter extends BaseChartPainter {
     this.hideGrid = false,
     this.showNowPrice = true,
     this.maDayList = const [5, 10, 20],
-    this.dataFormat
+    this.dataFormat,
+    this.priceFormat,
+    this.priceLevels = const []
   }) : autoFrontPadding = xFrontPadding == null, super(
     style: style,
     data: data,
@@ -198,9 +201,10 @@ class ChartPainter extends BaseChartPainter {
       mSecondaryRenderer?.drawChart(lastPoint, curPoint, lastX, curX, size, canvas);
     }
 
-    if ((isLongPress || (isTapShowInfoDialog && isOnTap)) && !isTrendLine) drawCrossLine(canvas, size);
     if (isTrendLine) drawTrendLines(canvas, size);
     canvas.restore();
+
+    if ((isLongPress || (isTapShowInfoDialog && isOnTap)) && !isTrendLine) drawCrossLine(canvas, size);
   }
 
   @override
@@ -356,6 +360,14 @@ class ChartPainter extends BaseChartPainter {
 
   @override
   void drawNowPrice(Canvas canvas) {
+    if (priceLevels.isNotEmpty) {
+      _drawPriceLevels(canvas);
+    } else {
+      _drawCurrentPrice(canvas);
+    }
+  }
+
+  void _drawCurrentPrice(Canvas canvas) {
     if (!showNowPrice || data == null) return;
 
     double value = data!.last.close;
@@ -367,16 +379,9 @@ class ChartPainter extends BaseChartPainter {
 
     nowPricePaint
       ..color = value >= data!.last.open ? style.colors.nowPriceUp : style.colors.nowPriceDown;
-    //先画横线
-    double startX = 0;
-    final max = -mTranslateX + mWidth / scaleX;
-    final space = style.nowPriceLineSpan + style.nowPriceLineLength;
-    while (startX < max) {
-      canvas.drawLine(Offset(startX, y), Offset(startX + style.nowPriceLineLength, y), nowPricePaint);
-      startX += space;
-    }
+    _drawHorizontal(canvas, y, nowPricePaint, style.nowPriceLineLength, style.nowPriceLineSpan);
 
-    //再画背景和文本
+    // Paint the label over the line.
     TextPainter tp = getTextPainter(format(value), style.colors.nowPriceText);
 
     double offsetX;
@@ -442,11 +447,74 @@ class ChartPainter extends BaseChartPainter {
     }
   }
 
-  /// 画交叉线
+  void _drawPriceLevels(Canvas canvas) {
+    final labels = <({double y, TextPainter text, Color color})>[];
+    var remaining = mMainRect.height;
+    const gap = 2.0;
+    for (final level in priceLevels) {
+      final price = level.price;
+      if (!price.isFinite || price < mMainRenderer.minValue || price > mMainRenderer.maxValue) continue;
+      final y = getMainY(price);
+      if (!y.isFinite || y < mMainRect.top || y > mMainRect.bottom) continue;
+      final line = level.line;
+      final paint = Paint()
+        ..color = line.color
+        ..strokeWidth = line.width;
+      _drawHorizontal(canvas, y, paint, line.length, line.span);
+
+      // Give earlier labels priority when the panel is too short for all of them.
+      if (remaining <= 0 || mWidth <= 8) continue;
+      final prefix = level.label.isEmpty ? '' : '${level.label} ';
+      final text = TextPainter(
+        text: TextSpan(text: '$prefix${format(price)}', style: getTextStyle(level.textColor)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: mWidth - 8);
+      if (text.height + 4 > remaining) {
+        text.dispose();
+        continue;
+      }
+      labels.add((y: y, text: text, color: line.color));
+      remaining -= text.height + 4 + gap;
+    }
+
+    // Draw the current price before filling labels on the opposite side.
+    _drawCurrentPrice(canvas);
+
+    // Reserve room below for all remaining labels, never moving the lines.
+    labels.sort((a, b) => a.y.compareTo(b.y));
+    var top = mMainRect.top;
+    var latest = top + remaining + gap;
+    for (final label in labels) {
+      final text = label.text;
+      final height = text.height + 4;
+      final y = (label.y - height / 2).clamp(top, latest);
+      final x = style.main.yAxisAlignment == VerticalTextAlignment.right ? 0.0 : mWidth - text.width - 8;
+      canvas.drawRect(Rect.fromLTWH(x, y, text.width + 8, height), Paint()..color = label.color);
+      text.paint(canvas, Offset(x + 4, y + 2));
+      text.dispose();
+      top = y + height + gap;
+      latest += height + gap;
+    }
+  }
+
+  // Horizontal overlays use logical screen pixels, independent of candle zoom.
+  void _drawHorizontal(Canvas canvas, double y, Paint paint, double length, double span) {
+    if (length <= 0 || span <= 0) {
+      canvas.drawLine(Offset(0, y), Offset(mWidth, y), paint);
+      return;
+    }
+    for (double x = 0; x < mWidth; x += length + span) {
+      canvas.drawLine(Offset(x, y), Offset(min(x + length, mWidth), y), paint);
+    }
+  }
+
+  @override
   void drawCrossLine(Canvas canvas, Size size) {
     final index = calculateSelectedX(selectX);
     final point = getItem(index);
-    final x = getX(index);
+    final x = translateXtoX(getX(index));
     final y = getMainY(point.close);
 
     // Draw y line.
@@ -476,17 +544,7 @@ class ChartPainter extends BaseChartPainter {
       ..strokeWidth = xStyle.width
       ..isAntiAlias = true;
 
-    if (xStyle.length <= 0 || xStyle.span <= 0) {
-      canvas.drawLine(Offset(-mTranslateX, y), Offset(-mTranslateX + mWidth, y), paintX);
-    } else {
-      double startX = 0;
-      final maxX = -mTranslateX + mWidth;
-      final spaceX = xStyle.length + xStyle.span;
-      while (startX < maxX) {
-        canvas.drawLine(Offset(startX, y), Offset(startX + xStyle.length, y), paintX);
-        startX += spaceX;
-      }
-    }
+    _drawHorizontal(canvas, y, paintX, xStyle.length, xStyle.span);
 
     // Draw dot.
     final paintD = Paint()
@@ -508,12 +566,7 @@ class ChartPainter extends BaseChartPainter {
     return tp;
   }
 
-  String format(double value) {
-    if (dataFormat != null) return dataFormat!(value);
-
-    final length = (data?.isEmpty ?? true) ? 2 : NumberUtil.getMaxDecimalLength(data!.first.open, data!.first.close, data!.first.high, data!.first.low);
-    return value.toStringAsFixed(length);
-  }
+  String format(double value) => (priceFormat ?? dataFormat)?.call(value) ?? value.toString();
 
   /// k_chart's front padding, also used when there are no candles to measure.
   static const double defaultFrontPadding = 100;
