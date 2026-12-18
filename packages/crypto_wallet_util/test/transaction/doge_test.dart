@@ -33,8 +33,8 @@ void main() async {
   });
 
   group('DOGE GSPL Transaction Tests', () {
-    test('doge gspl transaction signing', () async {
-      final txData = GsplTxData(
+    GsplTxData buildTxData() {
+      return GsplTxData(
         inputs: [
           GsplItem(
             path: "m/44'/3'/0'/0/0",
@@ -46,6 +46,27 @@ void main() async {
         change: null,
         dataType: BtcSignDataType.TRANSACTION,
       );
+    }
+
+    test('DOGE private key fallback signs and decodes mainnet outputs', () {
+      final setting = getChainConfig('DoGe').mainnet;
+      final wallet = getPrivateKeyWallet('DoGe', '1'.padLeft(64, '0'), walletSetting: setting);
+      expect(wallet.address, 'DFpN6QqFfUm3gKNaxN6tNcab1FArL9cZLE');
+      final txData = buildTxData();
+      final signer = GsplTxSigner(wallet, txData);
+      // Base58Check of both output hashes with version 0x1e, computed independently.
+      expect((txData.toJson()['payments'] as List).map((p) => p['address']), [
+        'D7WrsyjC4yYsJt3ia5UJxLTXfreX86vQmS',
+        'DR67pGvwx2XjUqPJMBv43SxsZkxgXtBvmk',
+      ]);
+      final signed = signer.sign();
+      expect(signed.inputs.single.address, wallet.address);
+      expect(signer.verify(), isTrue);
+      expect(setting.networkType, isNull);
+    });
+
+    test('doge gspl transaction signing', () async {
+      final txData = buildTxData();
 
       final signer = GsplTxSigner(dogeWallet, txData);
       final signedTxData = signer.sign();

@@ -4,6 +4,7 @@ import 'package:crypto_wallet_util/src/config/chain/btc/bch.dart';
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_base_hd/src/crypto/keypair/ec_private.dart';
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart' as btc;
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show NetworkType;
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 
 /// Create a **bch** wallet using mnemonic or private key,
@@ -47,12 +48,15 @@ class BchCoin extends WalletType {
     return EcdaSignature.privateKeyToPublicKey(privateKey);
   }
 
+  /// Address generation and GSPL signing must use the same network.
+  NetworkType get effectiveNetwork => (setting.networkType ?? (_isPrivateKeyImport ? setting.privateKeyNetwork : null))!;
+
   @override
   String publicKeyToAddress(Uint8List publicKey) {
     // First generate Legacy format address
     final addressBytes = sha160fromByte(publicKey);
     Uint8List versionedHash = Uint8List(21);
-    final network = (setting.networkType ?? (_isPrivateKeyImport ? setting.privateKeyNetwork : null))!;
+    final network = effectiveNetwork;
     versionedHash[0] = network.pubKeyHash;
     versionedHash.setRange(1, 21, addressBytes);
     final legacyAddress = getBase58Address(versionedHash);

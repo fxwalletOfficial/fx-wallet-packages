@@ -34,11 +34,11 @@ class GsplTxSigner extends TxSigner {
       throw Exception('GSPL signer only support DOGE/LTC/BCH');
     }
     if (isDoge) {
-      networkType = wallet.setting.networkType!;
+      networkType = wallet.effectiveNetwork;
     } else if (isLtc) {
       networkType = wallet.setting.networkType!;
     } else if (isBch) {
-      networkType = wallet.setting.networkType!;
+      networkType = wallet.effectiveNetwork;
     } else {
       throw Exception('Unsupported wallet type for GSPL signing');
     }
