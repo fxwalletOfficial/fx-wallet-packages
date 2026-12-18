@@ -4,20 +4,23 @@ import 'package:crypto_wallet_util/crypto_utils.dart';
 class DefaultChain extends ConfChain {
   DefaultChain({String? requestedName})
       : super(
-            name: 'default',
-            mainnet: WalletSetting(
-              bip44Path: BTC_PATH,
-              addressType: AddressType.NONE,
-              addressValidator: _addressValidator(requestedName, testnet: false),
-            ),
-            testnet: WalletSetting(
-              bip44Path: BTC_PATH,
-              addressType: AddressType.NONE,
-              addressValidator: _addressValidator(requestedName, testnet: true),
-            ));
+          name: 'default',
+          mainnet: _setting(requestedName, testnet: false),
+          testnet: _setting(requestedName, testnet: true),
+        );
 
-  static bool Function(String)? _addressValidator(String? requestedName, {required bool testnet}) {
+  static WalletSetting _setting(String? requestedName, {required bool testnet}) {
     final name = requestedName?.toLowerCase();
+    final filPrefix = testnet ? FILECOIN_PREFIX_TESTNET : FILECOIN_PREFIX_MAINNET;
+    return WalletSetting(
+      bip44Path: BTC_PATH,
+      addressType: AddressType.NONE,
+      privateKeyPrefix: name == 'fil' ? filPrefix : null,
+      addressValidator: _addressValidator(name, testnet: testnet),
+    );
+  }
+
+  static bool Function(String)? _addressValidator(String? name, {required bool testnet}) {
     if (!const {'sol', 'trx', 'xrp', 'fil'}.contains(name)) return null;
 
     return (address) {

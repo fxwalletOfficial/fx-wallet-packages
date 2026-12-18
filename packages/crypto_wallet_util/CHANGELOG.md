@@ -13,8 +13,11 @@
   rejected even with assertions disabled. TweetNaCl fills partial words.
 - Address validation checks the decoded SOL length, TRX and XRP checksums,
   and the network and checksum of native and delegated EAM Filecoin addresses.
-  These four chain names are case-insensitive for address validation only.
-  Wallet derivation is unchanged. Filecoin continues to accept EVM addresses.
+  These four chain names are case-insensitive for address validation.
+  Filecoin continues to accept EVM addresses.
+- Filecoin private key imports accept any casing of FIL and default to the
+  mainnet prefix unless a wallet setting is supplied. Mnemonic derivation
+  is unchanged.
 
 ## [2.2.0] - 2026-10-21
 ### Changed

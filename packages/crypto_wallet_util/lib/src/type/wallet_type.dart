@@ -23,6 +23,9 @@ class WalletSetting {
   /// Optional decoding check after a regular address matches [regExp].
   final bool Function(String)? addressValidator;
 
+  /// Network prefix for private key imports when the legacy mnemonic setting has no prefix.
+  final String? privateKeyPrefix;
+
   WalletSetting(
       {required this.bip44Path,
       this.prefix = '',
@@ -30,6 +33,7 @@ class WalletSetting {
       this.bech32Length = 38,
       this.regExp = COMMON_REG,
       this.addressValidator,
+      this.privateKeyPrefix,
       this.addressType = AddressType.NONE});
 }
 

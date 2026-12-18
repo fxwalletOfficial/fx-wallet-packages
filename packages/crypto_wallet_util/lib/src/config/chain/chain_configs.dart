@@ -55,7 +55,7 @@ ConfChain getChainConfig(String name) {
       return chainConfig;
     }
   }
-  // Preserve the original fallback for derivation. Only address validation needs the requested name.
+  // Preserve the original derivation fallback while retaining the name for validation and FIL private key imports.
   return DefaultChain(requestedName: name);
 }
 

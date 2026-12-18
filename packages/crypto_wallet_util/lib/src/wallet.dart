@@ -109,7 +109,8 @@ WalletType getPrivateKeyWallet(
   WalletSetting? walletSetting,
 }) {
   final wallet = getWallet(coin);
-  final setting = walletSetting ?? getChainConfig(coin).mainnet;
+  // Resolve the Filecoin prefix only for private key imports. Mnemonic derivation keeps its existing lookup.
+  final setting = walletSetting ?? getChainConfig(wallet == Wallet.FIL ? 'fil' : coin).mainnet;
   switch (wallet) {
     case Wallet.NONE:
       throw Exception('Unsupported chain');

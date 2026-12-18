@@ -12,6 +12,7 @@ class FileCoin extends WalletType {
   final _default =
       WalletSetting(bip44Path: FILECOIN_PATH, prefix: FILECOIN_PREFIX_MAINNET);
   WalletSetting? setting;
+  String _importPrefix = '';
 
   FileCoin({setting}) {
     this.setting = setting ?? _default;
@@ -27,6 +28,7 @@ class FileCoin extends WalletType {
   factory FileCoin.fromPrivateKey(dynamic privateKey,
       [WalletSetting? setting]) {
     final wallet = FileCoin(setting: setting);
+    wallet._importPrefix = setting?.privateKeyPrefix ?? '';
     wallet.initFromPrivateKey(dynamicToUint8List(privateKey));
     return wallet;
   }
@@ -50,7 +52,8 @@ class FileCoin extends WalletType {
         Blake2b.getBlake2bHash(Uint8List.fromList([1, ...payload]), size: 4);
     final address = Base32.encode(Uint8List.fromList([...payload, ...checkSum]),
         type: Base32Type.RFC4648);
-    return setting!.prefix + address;
+    final prefix = setting!.prefix;
+    return (prefix.isEmpty ? _importPrefix : prefix) + address;
   }
 
   /// get F410 address from evm address, default filecoin mainnet prefix [FILECOIN_PREFIX_EVM].
