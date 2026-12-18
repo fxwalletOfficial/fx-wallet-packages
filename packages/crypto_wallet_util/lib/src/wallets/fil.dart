@@ -11,7 +11,7 @@ import 'package:crypto_wallet_util/src/config/constants/constants.dart';
 /// with a signature algorithm of [secp256k1].
 class FileCoin extends WalletType {
   WalletSetting? setting;
-  String _importPrefix = '';
+  bool _isPrivateKeyImport = false;
 
   FileCoin({setting}) {
     this.setting = setting ?? FILChain().mainnet;
@@ -35,7 +35,7 @@ class FileCoin extends WalletType {
   void initFromPrivateKey(Uint8List privateKey) {
     super.initFromPrivateKey(privateKey);
     // Only a successful private key import may supply a missing network prefix.
-    _importPrefix = setting?.privateKeyPrefix ?? '';
+    _isPrivateKeyImport = true;
   }
 
   @override
@@ -57,8 +57,9 @@ class FileCoin extends WalletType {
         Blake2b.getBlake2bHash(Uint8List.fromList([1, ...payload]), size: 4);
     final address = Base32.encode(Uint8List.fromList([...payload, ...checkSum]),
         type: Base32Type.RFC4648);
-    final prefix = setting!.prefix;
-    return (prefix.isEmpty ? _importPrefix : prefix) + address;
+    final config = setting!;
+    final prefix = config.prefix.isEmpty && _isPrivateKeyImport ? config.privateKeyPrefix ?? '' : config.prefix;
+    return prefix + address;
   }
 
   /// get F410 address from evm address, default filecoin mainnet prefix [FILECOIN_PREFIX_EVM].

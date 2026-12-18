@@ -26,6 +26,11 @@
 - BTC, BCH and DOGE address validation and private key imports recognize
   mixed-case chain names. Explicit network settings take precedence over the
   lookup network. Existing mnemonic lookup and derivation paths are unchanged.
+- Taproot now validates Bitcoin addresses by default and uses the selected
+  network for private key imports, including mixed-case Taproot names.
+- BTC, Taproot, BCH, DOGE and Filecoin wallets now use the current settings
+  after a private key import. BCH uses the active network's CashAddr prefix
+  even when the configured prefix is missing or stale.
 
 ## [2.2.0] - 2026-10-21
 ### Changed

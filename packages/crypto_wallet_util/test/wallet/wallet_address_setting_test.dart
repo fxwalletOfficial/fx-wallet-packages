@@ -16,6 +16,21 @@ WalletSetting _setting(WalletType wallet) => switch (wallet) {
   _ => throw UnsupportedError(wallet.runtimeType.toString()),
 };
 
+void _replaceSetting(WalletType wallet, WalletSetting setting) {
+  switch (wallet) {
+    case BtcCoin coin:
+      coin.setting = setting;
+    case BchCoin coin:
+      coin.setting = setting;
+    case DogeCoin coin:
+      coin.setting = setting;
+    case FileCoin coin:
+      coin.setting = setting;
+    default:
+      throw UnsupportedError(wallet.runtimeType.toString());
+  }
+}
+
 void main() {
   final samples = jsonDecode(File('test/address/data/address.json').readAsStringSync())['example'] as List;
 
@@ -57,13 +72,105 @@ void main() {
     });
   }
 
-  // Independent P2PKH and CashAddr vectors for synthetic scalar 1. Both DOGE settings use version 0x1e.
+  // Independent address vectors for synthetic scalar 1. Both DOGE settings use version 0x1e.
   final key = '1'.padLeft(64, '0');
   const vectors = {
     'btc': ('1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH', 'mrCDrCybB6J1vRfbwM5hemdJz73FwDBC8r'),
     'bch': ('bitcoincash:qp63uahgrxged4z5jswyt5dn5v3lzsem6cy4spdc2h', 'bchtest:qp63uahgrxged4z5jswyt5dn5v3lzsem6cq85x00dt'),
     'doge': ('DFpN6QqFfUm3gKNaxN6tNcab1FArL9cZLE', 'DFpN6QqFfUm3gKNaxN6tNcab1FArL9cZLE'),
+    'fil': ('f1wcuzrs736zqzbbjjdgl2wvyyufuk4pefbymzf2i', 't1wcuzrs736zqzbbjjdgl2wvyyufuk4pefbymzf2i'),
+    'taproot': (
+      'bc1pmfr3p9j00pfxjh0zmgp99y8zftmd3s5pmedqhyptwy6lm87hf5sspknck9',
+      'tb1pmfr3p9j00pfxjh0zmgp99y8zftmd3s5pmedqhyptwy6lm87hf5ssk79hv2',
+    ),
   };
+
+  group('Taproot network selection', () {
+    final (mainnet, testnet) = vectors['taproot']!;
+    final corrupted = '${mainnet.substring(0, mainnet.length - 1)}q';
+
+    test('default settings validate Bitcoin addresses on mainnet', () {
+      final direct = BtcCoin(isTaproot: true)..initFromPrivateKey(Uint8List(32)..last = 1);
+      for (final wallet in [direct, BtcCoin.fromPrivateKey(key, null, true), getPrivateKeyWallet('TAPROOT', key)]) {
+        final setting = _setting(wallet);
+        expect(setting.bip44Path, TAPROOT_PATH);
+        expect(wallet.address, mainnet);
+        expect(AddressUtils.checkAddressValid(mainnet, setting), isTrue);
+        expect(AddressUtils.checkAddressValid(testnet, setting), isFalse);
+        expect(AddressUtils.checkAddressValid(corrupted, setting), isFalse);
+        expect(AddressUtils.checkAddressValid('abc', setting), isFalse);
+      }
+    });
+
+    for (final name in ['taproot', 'TAPROOT', 'TaPrOoT']) {
+      test('$name uses the selected network for import and validation', () {
+        final config = getChainConfig(name);
+        for (final (setting, expected, other) in [(config.mainnet, mainnet, testnet), (config.testnet, testnet, mainnet)]) {
+          final wallet = getPrivateKeyWallet(name, key, walletSetting: setting);
+          expect(_setting(wallet), same(setting));
+          expect(wallet.address, expected);
+          expect(AddressUtils.checkAddressValid(expected, setting), isTrue);
+          expect(AddressUtils.checkAddressValid(other, setting), isFalse);
+          expect(AddressUtils.checkAddressValid(corrupted, setting), isFalse);
+          expect(setting.bip44Path, BTC_PATH);
+          expect(setting.networkType, isNull);
+        }
+      });
+    }
+  });
+
+  group('replacing the network after private key import', () {
+    for (final name in ['BTC', 'BtC', 'BCH', 'BcH', 'DOGE', 'DoGe', 'FIL', 'FiL', 'TAPROOT', 'TaPrOoT']) {
+      final (mainnet, testnet) = vectors[name.toLowerCase()]!;
+      for (final startOnTestnet in [false, true]) {
+        test('$name switches both ways from ${startOnTestnet ? 'testnet' : 'the default wallet'}', () {
+          final config = getChainConfig(name);
+          final wallet = getPrivateKeyWallet(name, key, walletSetting: startOnTestnet ? config.testnet : null);
+          final publicKey = wallet.publicKey;
+          expect(wallet.address, startOnTestnet ? testnet : mainnet);
+          for (final useTestnet in [!startOnTestnet, startOnTestnet]) {
+            final setting = useTestnet ? config.testnet : config.mainnet;
+            _replaceSetting(wallet, setting);
+            expect(_setting(wallet), same(setting));
+            expect(wallet.publicKey, publicKey);
+            expect(wallet.address, useTestnet ? testnet : mainnet);
+            expect(AddressUtils.checkAddressValid(wallet.address, setting), isTrue);
+            if (mainnet != testnet) expect(AddressUtils.checkAddressValid(useTestnet ? mainnet : testnet, setting), isFalse);
+          }
+        });
+      }
+    }
+  });
+
+  group('BCH CashAddr network', () {
+    final (mainnet, testnet) = vectors['bch']!;
+    for (final useTestnet in [false, true]) {
+      final network = useTestnet ? BCHChain().testnet.networkType : BCHChain().mainnet.networkType;
+      final expected = useTestnet ? testnet : mainnet;
+      final other = useTestnet ? mainnet : testnet;
+
+      test('networkType overrides a stale prefix for $expected', () {
+        final setting = useTestnet ? BCHChain().mainnet : BCHChain().testnet;
+        final originalPrefix = setting.prefix;
+        final wallet = getPrivateKeyWallet('bch', key, walletSetting: setting);
+        expect(wallet.address, other);
+        setting.networkType = network;
+        expect(wallet.address, expected);
+        expect(AddressUtils.checkAddressValid(expected, setting), isTrue);
+        expect(AddressUtils.checkAddressValid(other, setting), isFalse);
+        expect(setting.prefix, originalPrefix);
+      });
+
+      test('networkType supplies a missing prefix for $expected', () {
+        final setting = WalletSetting(bip44Path: BCH_PATH, addressType: AddressType.BTC, networkType: network);
+        final wallet = BchCoin.fromPrivateKey(key, setting);
+        expect(wallet.address, expected);
+        expect(AddressUtils.checkAddressValid(wallet.address, setting), isTrue);
+        expect(AddressUtils.checkAddressValid(other, setting), isFalse);
+        expect(setting.prefix, isEmpty);
+      });
+    }
+  });
 
   for (final name in ['BTC', 'BCH']) {
     test('$name honors an explicit network override without replacing the fallback setting', () {

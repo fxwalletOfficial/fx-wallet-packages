@@ -13,7 +13,7 @@ class DefaultChain extends ConfChain {
     final name = requestedName?.toLowerCase();
     // Do not populate networkType or change the path used by existing mnemonic wallets.
     final bitcoinChain = switch (name) {
-      'btc' => BTCChain(),
+      'btc' || 'taproot' => BTCChain(),
       'bch' => BCHChain(),
       'doge' => DOGEChain(),
       _ => null,

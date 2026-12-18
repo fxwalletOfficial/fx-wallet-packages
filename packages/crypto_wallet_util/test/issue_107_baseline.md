@@ -1,6 +1,6 @@
 # #107 第一批 SDK 验收记录
 
-本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。另取四个中间提交对照，结果见下文。各版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
+本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。另取五个中间提交对照，结果见下文。各版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
 
 | 同一套测试 | 旧版 | 修复版 |
 | --- | --- | --- |
@@ -10,12 +10,28 @@
 | [收款地址](address/address_test.dart) | 27 项失败，含链名大小写、网络及匹配集合检查 | 全部通过 |
 | [底层密钥缓冲区](utils/key_buffer_test.dart) | 7 项失败 | 7 项全部通过 |
 | [FIL 私钥导入](wallet/fil_private_key_test.dart) | 7 项通过，18 项失败 | 25 项全部通过 |
-| [钱包默认配置与 BTC 家族链名](wallet/wallet_address_setting_test.dart) | 14 项通过，29 项失败 | 43 项全部通过 |
-| 合计 | 126 通过，101 失败 | 227 通过，0 失败 |
+| [钱包默认配置、链名与网络切换](wallet/wallet_address_setting_test.dart) | 14 项通过，57 项失败 | 71 项全部通过 |
+| 合计 | 126 通过，129 失败 | 255 通过，0 失败 |
+
+## Taproot 校验、私钥钱包切网与 BCH 前缀
+
+与 [79f2065](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/79f20654f8c4a8cf2f9667f153377a103cc56923) 对照，255 项中通过 229 项、失败 26 项。失败均来自本轮新增的 28 项测试。修复后全部通过。单独执行 `dart test test/wallet/wallet_address_setting_test.dart` 可复跑钱包配置的 71 项测试。
+
+| 新增用例 | `79f2065` 通过 | 修复版通过 | 验收条件 |
+| --- | ---: | ---: | --- |
+| Taproot 默认配置与链名查询 | 0/4 | 4/4 | 默认使用 BTC 主网规则，拒绝错误网络、损坏的校验和及无效字符串。三种链名拼写选择测试网均生成 `tb1p` 地址 |
+| 私钥导入后替换整个 `setting` | 2/20 | 20/20 | BTC、Taproot、BCH、DOGE、FIL 从默认钱包或测试网开始往返切换，公钥不变，地址匹配固定向量，通过当前配置校验 |
+| BCH 只指定或只替换 `networkType` | 0/4 | 4/4 | `prefix` 为空或保留旧值时，按当前网络生成 `bitcoincash:` 或 `bchtest:`，拒绝另一网络，原配置不被改写 |
+
+Taproot 固定向量独立于 SDK 计算。对合成标量 1，用 Node.js 的 `node:crypto` 计算 secp256k1 公钥，将其横坐标按 `TapTweak` 做带标签的 SHA-256，得到无脚本树的调整量。将调整量加到标量 1 后计算公钥，横坐标为 `da4710964f7852695de2da025290e24af6d8c281de5a0b902b7135fd9fd74d21`。用 `@scure/base` 2.5.1 的 Bech32m 对见证版本 1 和该横坐标编码，主网用 `bc`，测试网用 `tb`。
+
+另遍历 BTC、BCH、FIL 的全部大小写拼写，从主网和测试网分别切到另一网络，核对小写链名下的目标地址并用新配置校验。三条链各从 2/16 组通过提升至 16/16。DOGE 两套配置的版本相同，双向切换均为 32/32。另从默认钱包换到大写链名的测试网配置，BCH 和 DOGE 读取地址不再抛出空值异常。
+
+私钥初始化成功后才允许读取当前配置的备用网络或前缀。用公开测试助记词对照 BTC、Taproot、BCH、DOGE、FIL 的小写、大写、首字母大写和两套网络配置，30 组的路径、公钥、地址或原有异常与 `79f2065` 一致。本次未调整助记词预览和派生缓冲区隔离。
 
 ## 默认钱包地址校验与 BTC 家族私钥导入
 
-同一套 227 项测试在 [f75142a](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/f75142afc4254deb346202c58526c48985483fb9) 上通过 198 项、失败 29 项。单独复跑本轮 43 项可在包目录执行 `dart test test/wallet/wallet_address_setting_test.dart`。
+同一套 255 项测试在 [f75142a](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/f75142afc4254deb346202c58526c48985483fb9) 上通过 198 项、失败 57 项。
 
 未传配置时，直接调用 `initFromPrivateKey` 和 `fromPrivateKey` 后使用钱包自身的 `setting` 校验[地址样本](address/data/address.json)。下表按每个入口分别统计。修复后两个入口和 `getPrivateKeyWallet` 均接受合法样本，拒绝无效样本，FIL 主网钱包也拒绝测试网原生和 EAM 委托地址。不同钱包使用独立的默认配置。
 
@@ -41,7 +57,7 @@ BTC、BCH、DOGE 单测覆盖小写、大写、混合大小写，另用合成标
 
 ## FIL 地址校验
 
-同一套 227 项测试在 [bb4861c](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/bb4861c120b8fcc06c03a7a887452b74b469f3ae) 上通过 183 项、失败 44 项，其中 15 项来自 [FIL 网络校验测试](address/address_test.dart)，另 29 项来自上文的钱包配置测试。修复后 FIL 网络校验 17 项全部通过。
+同一套 255 项测试在 [bb4861c](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/bb4861c120b8fcc06c03a7a887452b74b469f3ae) 上通过 183 项、失败 72 项，其中 15 项来自 [FIL 网络校验测试](address/address_test.dart)，另 57 项来自上文的钱包配置测试。修复后 FIL 网络校验 17 项全部通过。
 
 用 FIL 的 8 种大小写拼写分别查询主网和测试网。先使用原配置，再将主网配置的 `prefix` 改为 `t1`、测试网配置改为 `f1`。每种场景共 16 组，分别检查原生地址和 EAM 委托地址。下表按配置组计数。
 
@@ -58,7 +74,7 @@ BTC、BCH、DOGE 单测覆盖小写、大写、混合大小写，另用合成标
 
 ## FIL 私钥导入
 
-同一套 227 项测试在 [98fd1ea](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/98fd1ea5e2be832df917d2118a88c357d3741676) 上通过 166 项、失败 61 项，在 [eb017ce](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/eb017ce199189e1e2e5387006b7d030b9e4c33e8) 上通过 169 项、失败 58 项。其中 FIL 私钥导入分别失败 17 项和 14 项。后者已修复工厂导入，但直接初始化仍会丢失网络前缀。
+同一套 255 项测试在 [98fd1ea](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/98fd1ea5e2be832df917d2118a88c357d3741676) 上通过 166 项、失败 89 项，在 [eb017ce](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/eb017ce199189e1e2e5387006b7d030b9e4c33e8) 上通过 169 项、失败 86 项。其中 FIL 私钥导入分别失败 17 项和 14 项。后者已修复工厂导入，但直接初始化仍会丢失网络前缀。
 
 用合成标量 1 遍历 FIL 的 8 种大小写拼写，每种分别传入 `getChainConfig(name).mainnet` 和 `.testnet`。逐组比对公钥和独立生成的预期地址，要求地址通过对应网络校验，且被另一网络拒绝。
 
@@ -177,7 +193,7 @@ Get-FileHash test/transaction/data/xrp_reference.json
 
 ## 复现新旧版对照
 
-在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。将 `$revision` 换为 `f75142a` 可复现本轮修复前的结果。换为 `98fd1ea`、`eb017ce` 或 `bb4861c`，可分别复现 FIL 工厂导入、直接初始化或地址校验修复前的结果。
+在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。将 `$revision` 换为 `79f2065` 可复现本轮修复前的结果，换为 `f75142a` 可复现上轮钱包默认配置修复前的结果。换为 `98fd1ea`、`eb017ce` 或 `bb4861c`，可分别复现 FIL 工厂导入、直接初始化或地址校验修复前的结果。
 
 ```powershell
 $revision = 'b3fa2fbddf32f174786de161108dd49527be7c08'
@@ -202,4 +218,4 @@ try {
 }
 ```
 
-[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 227 项。本次未改历史派生路径、Unicode 规范化、CKB 或 LTC，未做 App 接入和 Android、iOS 业务验收。
+[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 255 项。本次未改历史派生路径、Unicode 规范化、CKB 或 LTC，未做 App 接入和 Android、iOS 业务验收。
