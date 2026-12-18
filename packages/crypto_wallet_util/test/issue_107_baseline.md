@@ -14,6 +14,15 @@
 | [KAS/KLS 默认校验和私钥钱包配置](wallet/kas_address_test.dart) | 29 项失败 | 29 项全部通过 |
 | 合计 | 131 通过，183 失败 | 314 通过，0 失败 |
 
+## 公开 API 源码兼容性
+
+[兼容性测试](wallet/public_api_compatibility_test.dart)沿用主分支 `b3fa2fb` 的两种调用写法。在 [4f8f027](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/4f8f0279b7668ca13917c1787579acc2ddb373be) 上，测试文件因缺少 `privateKey` setter 和 FIL 回调类型不匹配而无法编译。恢复后执行 `dart test test/wallet/public_api_compatibility_test.dart`，两项均通过。
+
+- `WalletType` 的 `wallet.privateKey = bytes` 调用当前钱包的 `initFromPrivateKey`。用合成私钥 1 和 `FiL` 测试网配置核对固定地址。修改输入或读出的字节不改变账户，`mnemonic` 为 `null`，再次赋值被拒绝且地址不变。
+- `AddressUtils.checkFilecoinAddress` 可赋给 `bool Function(String, dynamic)`。原生和 EAM 地址仍使用 `WalletSetting` 校验网络与校验和，其他类型的配置返回 `false`。显式前缀优先，清空后恢复配置的网络。`0x` 地址沿用 EVM 校验。
+
+第一批定向测试共 329 项通过，包含原有 327 项和以上 2 项。另有 45 项相关交易回归通过。下文的旧版对照沿用各次验证的测试集合。
+
 ## KAS/KLS 全局配置隔离
 
 `getChainConfigByBip44Path` 返回 `chainConfigs` 中的对象。在 [86b8bf8](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/86b8bf843eabd68110f6a9cd686bb3b9038c1c4e) 上，私钥钱包设置 `wallet.prefix` 会改写全局前缀。将 Kaspa 切到 Karlsen 后，I15 的 Kaspa 样本没有匹配项，Karlsen 样本同时匹配两条链。反向切换也会污染全局配置。

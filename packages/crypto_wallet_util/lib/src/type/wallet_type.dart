@@ -49,6 +49,9 @@ abstract class WalletType {
   /// Callers can clear exported bytes without modifying the wallet.
   Uint8List get privateKey => Uint8List.fromList(_privateKey);
 
+  /// Keep direct assignment on the same one-time import path as each wallet's factory.
+  set privateKey(Uint8List value) => initFromPrivateKey(value);
+
   WalletType();
 
   Uint8List get publicKey => privateKeyToPublicKey(privateKey);
