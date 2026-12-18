@@ -111,26 +111,38 @@ class AddressUtils {
   }
 
   static bool checkKasAddress(String address, String prefix) {
-    final prefixData = switch (prefix) {
-      KAS_PREFIX => KAS_DECODE,
-      KLS_PREFIX => KLS_DECODE,
-      _ => null,
-    };
-    if (prefixData == null || !address.startsWith('$prefix:')) return false;
-
-    final body = address.substring(prefix.length + 1);
-    // One version byte, a 32 or 33 byte payload and eight Base32 checksum characters.
-    if (body.length != 61 && body.length != 63) return false;
     try {
-      final words = Base32.decode(body);
-      if (polymod([...prefixData, ...words]) != 0) return false;
-      final decoded = convertBits(words.sublist(0, words.length - 8), 5, 8, strictMode: true);
-      return switch (decoded.first) {
-        0x00 || 0x08 => decoded.length == 33, // Schnorr public key or script hash
-        0x01 => decoded.length == 34, // Compressed ECDSA public key
-        _ => false,
-      };
-    } catch (_) {
+      final eight0 = [0, 0, 0, 0, 0, 0, 0, 0];
+      List<int> prefixDecode = [];
+      switch (prefix) {
+        case KAS_PREFIX:
+          if (!address.startsWith(KAS_PREFIX)) return false;
+          prefixDecode = KAS_DECODE;
+          break;
+        case KLS_PREFIX:
+          if (!address.startsWith(KLS_PREFIX)) return false;
+          prefixDecode = KLS_DECODE;
+          break;
+        default:
+          return false;
+      }
+      // delete prefix
+      final addressData = address.split(':').last;
+      final addressBytes = Base32.decode(addressData);
+      // split address
+      final payloadData = addressBytes.sublist(0, addressBytes.length - 8);
+      final decodedPolymodData = addressBytes.sublist(addressBytes.length - 8);
+      // compute checksum
+      final checksumData = [...prefixDecode, ...payloadData, ...eight0];
+      final newPolymodData = checksumToArray(polymod(checksumData));
+      // check
+      for (int i = 0; i < 8; i++) {
+        if (newPolymodData[i] != decodedPolymodData[i]) {
+          return false;
+        }
+      }
+      return true;
+    } catch (error) {
       return false;
     }
   }
