@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+### Fixed
+
+- XRP accepts raw secp256k1 keys starting with zero as well as keys with a
+  separate version byte. ETH address conversion uses the supplied public key.
+- Wallets copy private key bytes on import and export. Reading the mnemonic
+  after a private key import returns `null`.
+- BIP39 and ECPair use the full byte range. Invalid mnemonic strengths are
+  rejected even with assertions disabled. TweetNaCl fills partial words.
+- Address validation checks the decoded SOL length, TRX and XRP checksums,
+  and the network and checksum of native and delegated EAM Filecoin addresses.
+  Filecoin continues to accept EVM addresses.
+
 ## [2.2.0] - 2026-10-21
 ### Changed
 

@@ -45,7 +45,12 @@ class AddressUtils {
       case AddressType.ALGO:
         return checkAlgoAddress(address, conf);
       case AddressType.REGULAR:
-        return RegExp(conf.regExp).hasMatch(address);
+        if (!RegExp(conf.regExp).hasMatch(address)) return false;
+        try {
+          return conf.addressValidator?.call(address) ?? true;
+        } catch (_) {
+          return false;
+        }
       case AddressType.NONE:
         return RegExp(COMMON_REG).hasMatch(address);
     }
@@ -139,12 +144,28 @@ class AddressUtils {
     }
   }
 
-  static bool checkFilecoinAddress(String address, conf) {
-    if (address.startsWith('f410'))
-      return RegExp(conf.regExp).hasMatch(address);
-    if (address.startsWith('0x'))
-      return RegExp(ETH_ADDRESS_REG).hasMatch(address);
-    return checkRFC4648Base32(address, conf.prefix);
+  static bool checkFilecoinAddress(String address, WalletSetting conf) {
+    if (address.startsWith('0x')) return checkEthAddress(address);
+    final pattern = switch (conf.prefix) {
+      FILECOIN_PREFIX_MAINNET => FILECOIN_MAINNET_REG,
+      FILECOIN_PREFIX_TESTNET => FILECOIN_TESTNET_REG,
+      _ => null,
+    };
+    if (pattern == null || !RegExp(pattern).hasMatch(address)) return false;
+
+    // Both secp256k1 and EAM addresses encode 20 payload bytes and a 4-byte checksum.
+    final delegated = address[1] == '4';
+    final body = address.substring(delegated ? 5 : 2);
+    try {
+      final decoded = Base32.decode(body, type: Base32Type.RFC4648);
+      if (decoded.length != 24) return false;
+      final payload = decoded.sublist(0, 20);
+      final protocol = delegated ? [4, 10] : [1];
+      final checksum = Blake2b.getBlake2bHash(Uint8List.fromList([...protocol, ...payload]), size: 4);
+      return Base32.encode([...payload, ...checksum], type: Base32Type.RFC4648) == body;
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool checkTonAddress(addressString) {
@@ -256,9 +277,8 @@ bool checkStandardBase32(String address) {
 
 bool checkRFC4648Base32(String address, String prefix) {
   try {
-    String addressData = address.substring(
-      address.indexOf(prefix) + prefix.length,
-    );
+    if (!address.startsWith(prefix)) return false;
+    final addressData = address.substring(prefix.length);
     final decoded =
         Base32.decode(addressData, type: Base32Type.RFC4648).toUint8List();
     final addressEncode = Base32.encode(decoded, type: Base32Type.RFC4648);

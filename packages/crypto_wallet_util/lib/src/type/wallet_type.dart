@@ -19,32 +19,41 @@ class WalletSetting {
   NetworkType? networkType;
   int bech32Length;
   String regExp;
+
+  /// Optional decoding check after a regular address matches [regExp].
+  final bool Function(String)? addressValidator;
+
   WalletSetting(
       {required this.bip44Path,
       this.prefix = '',
       this.networkType,
       this.bech32Length = 38,
       this.regExp = COMMON_REG,
+      this.addressValidator,
       this.addressType = AddressType.NONE});
 }
 
 abstract class WalletType {
-  /// [privateKey] and [publicKey] key are always [Uint8List];
-  /// [mnemonic] and [address] are always String
+  /// Null for wallets imported directly from a private key.
   late final String? mnemonic;
-  late final Uint8List privateKey;
+  late final Uint8List _privateKey;
+
+  /// Callers can clear exported bytes without modifying the wallet.
+  Uint8List get privateKey => Uint8List.fromList(_privateKey);
+
   WalletType();
 
   Uint8List get publicKey => privateKeyToPublicKey(privateKey);
   String get address => publicKeyToAddress(publicKey);
 
   Future<void> initFromMnemonic(String mnemonic) async {
+    _privateKey = await mnemonicToPrivateKey(mnemonic);
     this.mnemonic = mnemonic;
-    privateKey = await mnemonicToPrivateKey(mnemonic);
   }
 
   void initFromPrivateKey(Uint8List privateKey) {
-    this.privateKey = privateKey;
+    _privateKey = Uint8List.fromList(privateKey);
+    mnemonic = null;
   }
 
   Future<String> mnemonicToAddress(String mnemonic) async {

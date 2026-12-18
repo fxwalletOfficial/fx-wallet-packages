@@ -4,11 +4,11 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:crypto_wallet_util/src/utils/bip39/src/words/english.dart';
+import 'package:crypto_wallet_util/src/utils/random_bytes.dart';
 import 'package:hex/hex.dart';
 
 import 'utils/pbkdf2.dart';
 
-const int _SIZE_BYTE = 255;
 const String _INVALID_MNEMONIC = 'Invalid mnemonic';
 const String _INVALID_ENTROPY = 'Invalid entropy';
 const String _INVALID_CHECKSUM = 'Invalid mnemonic checksum';
@@ -29,18 +29,11 @@ class BIP39 {
     return _bytesToBinary(Uint8List.fromList(hash.bytes)).substring(0, CS);
   }
 
-  static Uint8List _randomBytes(int size) {
-    final rng = Random.secure();
-    final bytes = Uint8List(size);
-    for (int i = 0; i < size; i++) {
-      bytes[i] = rng.nextInt(_SIZE_BYTE);
-    }
-    return bytes;
-  }
-
   static String generateMnemonic({int strength = 128}) {
-    assert(strength % 32 == 0);
-    final entropy = _randomBytes(strength ~/ 8);
+    if (strength < 128 || strength > 256 || strength % 32 != 0) {
+      throw ArgumentError.value(strength, 'strength', 'Expected 128, 160, 192, 224 or 256 bits');
+    }
+    final entropy = randomBytes(strength ~/ 8, Random.secure());
     return entropyToMnemonic(HEX.encode(entropy));
   }
 

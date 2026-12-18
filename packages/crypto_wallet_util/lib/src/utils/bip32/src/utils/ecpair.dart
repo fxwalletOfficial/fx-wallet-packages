@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show NetworkType;
 import 'package:crypto_wallet_util/src/utils/bip32/src/utils/ecurve.dart' as ecc;
 import 'package:crypto_wallet_util/src/utils/bip32/src/utils/wif.dart' show WIF, decode, encode;
+import 'package:crypto_wallet_util/src/utils/random_bytes.dart';
 import 'package:hex/hex.dart';
 
 import '../../../../forked_lib/bitcoin_flutter/src/models/networks.dart';
@@ -128,23 +129,12 @@ class ECPair {
   }
 
   factory ECPair.makeRandom({NetworkType? network, bool? compressed, Function? rng}) {
-    final rFunc = rng ?? _randomBytes;
-    Uint8List? d;
+    Uint8List d;
 
     do {
-      d = rFunc(32);
-      if (d!.length != 32) throw ArgumentError('Expected Buffer(Length: 32)');
+      d = rng == null ? randomBytes(32, Random.secure()) : rng(32);
+      if (d.length != 32) throw ArgumentError('Expected Buffer(Length: 32)');
     } while (!ecc.isPrivate(d));
     return ECPair.fromPrivateKey(d, network: network, compressed: compressed);
   }
-}
-
-const int _SIZE_BYTE = 255;
-Uint8List _randomBytes(int size) {
-  final rng = Random.secure();
-  final bytes = Uint8List(size);
-  for (var i = 0; i < size; i++) {
-    bytes[i] = rng.nextInt(_SIZE_BYTE);
-  }
-  return bytes;
 }

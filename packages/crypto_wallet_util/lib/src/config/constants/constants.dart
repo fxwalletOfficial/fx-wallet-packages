@@ -101,14 +101,12 @@ const String BTC_ADDRESS_REG =
 /// ETH_ADDRESS_REG: ```^0x[a-fA-F0-9]{40}$```
 const String ETH_ADDRESS_REG = r'^0x[a-fA-F0-9]{40}$';
 
-/// TRX_ADDRESS_REG: ```^T[a-zA-Z0-9]{33}```
-const String TRX_ADDRESS_REG = r'^T[a-zA-Z0-9]{33}';
+const String TRX_ADDRESS_REG = r'^T[1-9A-HJ-NP-Za-km-z]{33}$';
 
 /// SUI_ADDRESS_REG: ```^0x[0-9a-f]{64}$```
 const String SUI_ADDRESS_REG = r'^0x[0-9a-f]{64}$';
 
-/// XRP_ADDRESS_REG: ```^r(?![IOl])[0-9a-km-zA-HJ-NP-Z]{25,35}$```
-const String XRP_ADDRESS_REG = r'^r(?![IOl])[0-9a-km-zA-HJ-NP-Z]{25,35}$';
+const String XRP_ADDRESS_REG = r'^r[1-9A-HJ-NP-Za-km-z]{24,34}$';
 
 /// DOT_ADDRESS_REG: ```^[1|5][a-zA-Z0-9]{46,47}$```
 const String DOT_ADDRESS_REG = r'^[1|5][a-zA-Z0-9]{46,47}$';
@@ -119,8 +117,7 @@ const String SC_ADDRESS_REG = r'^[a-z0-9]{76}$';
 /// ALPH_ADDRESS_REG: ```^[1-9A-HJ-NP-Za-km-z]+$```
 const String ALPH_ADDRESS_REG = r'^[1-9A-HJ-NP-Za-km-z]+$';
 
-/// SOL_ADDRESS_REG: ```^([1-9A-HJ-NP-Za-km-z]{44})$```
-const String SOL_ADDRESS_REG = r'^([1-9A-HJ-NP-Za-km-z]{44})$';
+const String SOL_ADDRESS_REG = r'^[1-9A-HJ-NP-Za-km-z]{32,44}$';
 
 /// NEAR_ADDRESS_REG: ```^[0-9a-fA-F]{64}$```
 const String NEAR_ADDRESS_REG = r'^[0-9a-fA-F]{64}$';
@@ -134,10 +131,9 @@ const String ICP_ADDRESS_REG = r'^[0-9a-fA-F]{64}$';
 /// COMMON_REG: ```^[?()=#~+%@.:\-_a-zA-Z0-9]+$```
 const String COMMON_REG = r'^[?()=#~+%@.:\-_a-zA-Z0-9]+$';
 
-/// COMMON_REG: ```^[?()=#~+%@.:\-_a-zA-Z0-9]+$```
-const String FILECOIN_MAINNET_REG =
-    r'^(f[1-4][qpzry9x8gf2tvdw0s3jn54khce6mua7l]+)|(f410[a-zA-Z0-9]+)$';
-const String FILECOIN_TESTNET_REG = r'^t1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$';
+/// Native secp256k1 and delegated EAM addresses, before checksum validation.
+const String FILECOIN_MAINNET_REG = r'^f(?:1|410f)[a-z2-7]{39}$';
+const String FILECOIN_TESTNET_REG = r'^t(?:1|410f)[a-z2-7]{39}$';
 
 /// ALEO_REG: ```^aleo1[a-z0-9]{58}$```
 const String ALEO_REG = r'^aleo1[a-z0-9]{58}$';

@@ -3089,6 +3089,7 @@ class TweetNaclFast{
   }
 
   static Uint8List randombytes_array_len(Uint8List x, int len) {
+    RangeError.checkValueInInterval(len, 0, x.length, 'len');
     int ret = len % 4;
     Int64 rnd;
     for (int i = 0; i < len - ret; i += 4) {
@@ -3098,9 +3099,8 @@ class TweetNaclFast{
       x[i+2] = (rnd.shiftRightUnsigned(16).toInt());
       x[i+3] = (rnd.shiftRightUnsigned(24).toInt());
     }
-    if (ret > 0) {
-      rnd = Int64(jrandom.nextInt(1<<32));
-      for (int i = len - ret; i < len; i++) x[i] = (rnd.shiftRightUnsigned(8 * i).toInt());
+    for (int i = len - ret; i < len; i++) {
+      x[i] = jrandom.nextInt(256);
     }
     return x;
   }

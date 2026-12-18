@@ -1,3 +1,4 @@
+import 'package:bs58check/bs58check.dart' show base58;
 import 'package:crypto_wallet_util/crypto_utils.dart';
 
 /// Provide default config for **sol**, address type is [AddressType.REGULAR], bip44 path is [SOL_PATH].  
@@ -8,11 +9,15 @@ class SOLChain extends ConfChain {
           name: 'sol',
           mainnet: WalletSetting(
               regExp: SOL_ADDRESS_REG,
+              addressValidator: _validate,
               bip44Path: SOL_PATH,
               addressType: AddressType.REGULAR),
           testnet: WalletSetting(
               regExp: SOL_ADDRESS_REG,
+              addressValidator: _validate,
               bip44Path: SOL_PATH,
               addressType: AddressType.REGULAR),
         );
+
+  static bool _validate(String address) => base58.decode(address).length == 32;
 }

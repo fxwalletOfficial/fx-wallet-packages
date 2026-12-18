@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
@@ -15,6 +16,25 @@ void main() async {
     final transactionJson = json.decode(
       File('./test/transaction/data/xrp.json').readAsStringSync(encoding: utf8),
     );
+    for (final fixture in ['payment_xrp', 'payment_token', 'trust_set']) {
+      test('$fixture serializes identically with raw and prefixed keys', () {
+        final raw = Uint8List(32)..last = 1;
+        for (final key in [raw, xrp.privateKey]) {
+          final wallet = XrpCoin.fromPrivateKey(key);
+          final prefixed = XrpCoin.fromPrivateKey(Uint8List.fromList([0, ...key]));
+          final input = Map<String, dynamic>.from(transactionJson[fixture])..['Account'] = wallet.address;
+          if (fixture != 'trust_set') input['DestinationTag'] = 0;
+          final first = XrpTxSigner(wallet, XrpTxData.fromJson(input));
+          final second = XrpTxSigner(prefixed, XrpTxData.fromJson(input));
+          final signed = first.sign();
+          expect(second.sign().signedBlob, signed.signedBlob);
+          expect(first.verify(), isTrue);
+          expect(second.verify(), isTrue);
+          if (fixture != 'trust_set') expect(XRPTransaction.fromBlob(signed.signedBlob!).toXrpl()['DestinationTag'], 0);
+        }
+      });
+    }
+
     test('transaction', () async {
       final txJson = transactionJson['payment_xrp'];
       final txResult = txJson['txSignature'];

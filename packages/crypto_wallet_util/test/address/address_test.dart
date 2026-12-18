@@ -14,9 +14,6 @@ void main() {
       final String name = data['name'];
       List<dynamic> addresses = data['address'];
       List<dynamic> errorAddresses = data['error'];
-      // ignore: avoid_print
-      if (addresses.length == 0 || errorAddresses == 0) print(name);
-
       final chainConfig = getChainConfig(name);
       final walletSetting = chainConfig.mainnet;
       test(name, () {
@@ -27,18 +24,30 @@ void main() {
 
       test('error $name', () {
         for (final address in errorAddresses) {
-          final result = AddressUtils.checkAddressValid(address, walletSetting);
-          // ignore: avoid_print
-          if (result) print(address);
-          // assert(!AddressUtils.checkAddressValid(address, walletSetting));
+          expect(AddressUtils.checkAddressValid(address, walletSetting), isFalse, reason: address);
         }
       });
     }
   });
 
-  test('get address type', () {
-    final results = [];
+  test('FIL validates each network prefix and preserves EVM aliases', () {
+    final fil = getChainConfig('fil');
+    const native = '16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua';
+    const delegated = '410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4ua';
+    for (final body in [native, delegated]) {
+      expect(AddressUtils.checkAddressValid('f$body', fil.mainnet), isTrue);
+      expect(AddressUtils.checkAddressValid('t$body', fil.testnet), isTrue);
+      expect(AddressUtils.checkAddressValid('f$body', fil.testnet), isFalse);
+      expect(AddressUtils.checkAddressValid('t$body', fil.mainnet), isFalse);
+    }
+    const evm = '0x23ab32843d51fd619464d5D4216d27F2b37e9110';
+    expect(AddressUtils.checkAddressValid(evm, fil.testnet), isTrue);
+    expect(checkRFC4648Base32('xxf$native', 'f1'), isFalse);
+  });
+
+  test('address matching preserves the shared ETH and FIL format', () {
     for (final data in jsonData['example']) {
+      final String name = data['name'];
       for (final address in data['address']) {
         List<String> types = [];
         for (final config in chainConfigs) {
@@ -49,8 +58,12 @@ void main() {
             types.add(config.name);
           }
         }
-        final result = {'name': data['name'], 'types': types};
-        results.add(result);
+        expect(types, contains(name), reason: address);
+        if (name == 'eth' || name == 'fil' && address.startsWith('0x')) {
+          expect(types, unorderedEquals(['eth', 'fil']), reason: address);
+        } else if (const {'sol', 'trx', 'xrp', 'fil'}.contains(name)) {
+          expect(types, [name], reason: address);
+        }
       }
     }
   });
