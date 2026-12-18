@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:convert/convert.dart' show hex;
 import 'package:test/test.dart';
 
 import 'package:crypto_wallet_util/src/wallets/xrp.dart';
@@ -16,23 +16,52 @@ void main() async {
     final transactionJson = json.decode(
       File('./test/transaction/data/xrp.json').readAsStringSync(encoding: utf8),
     );
-    for (final fixture in ['payment_xrp', 'payment_token', 'trust_set']) {
-      test('$fixture serializes identically with raw and prefixed keys', () {
-        final raw = Uint8List(32)..last = 1;
-        for (final key in [raw, xrp.privateKey]) {
-          final wallet = XrpCoin.fromPrivateKey(key);
-          final prefixed = XrpCoin.fromPrivateKey(Uint8List.fromList([0, ...key]));
-          final input = Map<String, dynamic>.from(transactionJson[fixture])..['Account'] = wallet.address;
-          if (fixture != 'trust_set') input['DestinationTag'] = 0;
-          final first = XrpTxSigner(wallet, XrpTxData.fromJson(input));
-          final second = XrpTxSigner(prefixed, XrpTxData.fromJson(input));
-          final signed = first.sign();
-          expect(second.sign().signedBlob, signed.signedBlob);
-          expect(first.verify(), isTrue);
-          expect(second.verify(), isTrue);
-          if (fixture != 'trust_set') expect(XRPTransaction.fromBlob(signed.signedBlob!).toXrpl()['DestinationTag'], 0);
-        }
-      });
+    // Generated independently with ripple-keypairs and ripple-binary-codec, never with the Dart signer.
+    final reference = File('test/transaction/data/xrp_reference.json').readAsStringSync();
+    final vectors = (jsonDecode(reference) as List).cast<Map<String, dynamic>>();
+    test('reference covers both key shapes and all transaction cases', () {
+      expect(vectors.map((v) => v['rawKey'].startsWith('00')), unorderedEquals([false, true]));
+      for (final vector in vectors) {
+        expect(vector['rawKey'], hasLength(64));
+        final cases = [for (final tx in vector['transactions']) (tx['fixture'], tx['tag'])];
+        expect(cases, unorderedEquals([
+          for (final fixture in ['payment_xrp', 'payment_token'])
+            for (final tag in [null, 0, 12345, 4294967295]) (fixture, tag),
+          ('trust_set', null),
+        ]));
+      }
+    });
+
+    for (final vector in vectors) {
+      final String rawKey = vector['rawKey'];
+      for (final prefix in ['', '00']) {
+        final format = prefix.isEmpty ? 'raw' : 'prefixed';
+        group('${vector['name']} $format', () {
+          final wallet = XrpCoin.fromPrivateKey('$prefix$rawKey');
+          test('matches the reference public key and address', () {
+            expect(hex.encode(wallet.publicKey).toUpperCase(), vector['publicKey']);
+            expect(wallet.address, vector['address']);
+          });
+
+          for (final tx in vector['transactions']) {
+            final String fixture = tx['fixture'];
+            final int? tag = tx['tag'];
+            test('$fixture tag=$tag matches the reference bytes', () {
+              final input = Map<String, dynamic>.from(transactionJson[fixture])
+                ..remove('txSignature')
+                ..['Account'] = vector['address'];
+              if (tag != null) input['DestinationTag'] = tag;
+              final signer = XrpTxSigner(wallet, XrpTxData.fromJson(input));
+              final signed = signer.sign();
+              expect(signed.message, tx['message']);
+              expect(signed.signature.toUpperCase(), tx['signature']);
+              expect(signed.signedBlob, tx['signedBlob']);
+              expect(signed.txHash, tx['txHash']);
+              expect(signer.verify(), isTrue);
+            });
+          }
+        });
+      }
     }
 
     test('transaction', () async {

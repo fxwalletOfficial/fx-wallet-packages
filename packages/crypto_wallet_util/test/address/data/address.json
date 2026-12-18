@@ -36,17 +36,17 @@
     {
       "name": "doge",
       "address": ["DR75LKecs7pjC944zskRkDUw5dKDoHz6ph"],
-      "error": []
+      "error": ["DR75LKecs7pjC944zskRkDUw5dKDoHz6pi"]
     },
     {
       "name": "ltc",
       "address": ["LeNQNKEzdiLaeWVtJH9CyQpf9HHbDUVbb8"],
-      "error": []
+      "error": ["LeNQNKEzdiLaeWVtJH9CyQpf9HHbDUVbb9"]
     },
     {
       "name": "eth",
       "address": ["0x23ab32843d51fd619464d5D4216d27F2b37e9110"],
-      "error": []
+      "error": ["0x23ab32843d51fd619464d5D4216d27F2b37e911g"]
     },
     {
       "name": "sol",

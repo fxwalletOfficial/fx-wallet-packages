@@ -17,12 +17,14 @@ void main() {
       final chainConfig = getChainConfig(name);
       final walletSetting = chainConfig.mainnet;
       test(name, () {
+        expect(addresses, isNotEmpty);
         for (final address in addresses) {
           expect(AddressUtils.checkAddressValid(address, walletSetting), isTrue);
         }
       });
 
       test('error $name', () {
+        expect(errorAddresses, isNotEmpty);
         for (final address in errorAddresses) {
           expect(AddressUtils.checkAddressValid(address, walletSetting), isFalse, reason: address);
         }
@@ -45,25 +47,24 @@ void main() {
     expect(checkRFC4648Base32('xxf$native', 'f1'), isFalse);
   });
 
-  test('address matching preserves the shared ETH and FIL format', () {
+  test('each address matches exactly the expected mainnet formats', () {
     for (final data in jsonData['example']) {
       final String name = data['name'];
       for (final address in data['address']) {
-        List<String> types = [];
-        for (final config in chainConfigs) {
-          if (config.name == 'default') continue;
-          final isThisType =
-              AddressUtils.checkAddressValid(address, config.mainnet);
-          if (isThisType) {
-            types.add(config.name);
-          }
-        }
-        expect(types, contains(name), reason: address);
-        if (name == 'eth' || name == 'fil' && address.startsWith('0x')) {
-          expect(types, unorderedEquals(['eth', 'fil']), reason: address);
-        } else if (const {'sol', 'trx', 'xrp', 'fil'}.contains(name)) {
-          expect(types, [name], reason: address);
-        }
+        final expected = switch (name) {
+          'btc' || 'btcb2' => ['btc', 'btcb2'],
+          'eth' || 'fil' when address.startsWith('0x') => ['eth', 'fil'],
+          'aptos' || 'sui' => ['aptos', 'sui'],
+          'sc' || 'scp' => ['sc', 'scp'],
+          // Both SDK patterns match 64 hex digits. This does not establish ICP checksum validity.
+          'near' || 'icp' => ['near', 'icp'],
+          _ => [name],
+        };
+        final matches = [
+          for (final config in chainConfigs)
+            if (config.name != 'default' && AddressUtils.checkAddressValid(address, config.mainnet)) config.name,
+        ];
+        expect(matches, unorderedEquals(expected), reason: '$name: $address');
       }
     }
   });

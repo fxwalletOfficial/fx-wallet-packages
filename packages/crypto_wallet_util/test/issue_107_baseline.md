@@ -1,0 +1,89 @@
+# #107 第一批 SDK 验收记录
+
+本次只验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版取自 [c86aec0](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/c86aec05c62b2b413ce4b646d7a23864bea3baf6)。两者的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
+
+| 同一套测试 | 旧版 | 修复版 |
+| --- | --- | --- |
+| [XRP 交易](transaction/xrp_test.dart) | 10 项失败，均为前导零原始密钥 | 全部通过 |
+| [钱包密钥](wallet/wallet_key_test.dart) | 5 项失败，涉及 XRP、ETH 和私钥导入 | 全部通过 |
+| [收款地址](address/address_test.dart) | 7 项失败，含网络及匹配集合检查 | 全部通过 |
+| 合计 | 102 通过，22 失败 | 124 通过，0 失败 |
+
+## XRP 独立向量
+
+[生成脚本](transaction/data/generate_xrp_reference.cjs) 使用 [XRPLF 公开 secp256k1 样本](https://github.com/XRPLF/xrpl.js/blob/main/packages/ripple-keypairs/test/fixtures/api.json) 和合成标量 1。所有密钥均为公开测试数据，禁止用于真实资产。脚本从 [交易输入](transaction/data/xrp.json) 移除旧签名，替换发送方，使用 Node.js 生成压缩公钥，使用 XRPLF 的 JS 库独立编码、签名和验签，再按已签名交易计算交易 ID。生成过程不调用 Dart SDK，不连接节点。
+
+- 每组密钥包含 9 笔交易。原生和代币 Payment 各覆盖省略 DestinationTag、0、12345、4294967295，另有 1 笔 TrustSet。
+- Dart 对每组分别使用 32 字节原始密钥与带版本字节的 33 字节密钥，逐笔比较公钥、地址、待签名字节、DER 签名、已签名交易和交易 ID。共 18 条[固定向量](transaction/data/xrp_reference.json)，36 次签名对照。
+- 旧版普通密钥两种表示均通过。前导零样本带版本字节时通过，原始表示在取公钥时抛出 `ArgumentError`，导致公钥与地址测试及 9 笔交易均失败。
+
+日常测试直接读取 JSON。仅需重建向量时，在包目录用 Node.js 24.18.0 执行以下命令。两次生成结果一致，UTF-8、LF 格式的 SHA-256 为 `d34b12be5b30933e49c0c7530ac3b86db2e82fff11b0530ad1da4d66546c3c74`。
+
+```powershell
+npm.cmd install --prefix .dart_tool/issue107-xrpl --ignore-scripts --no-audit --no-fund --no-save --package-lock=false ripple-keypairs@2.0.0 ripple-binary-codec@2.3.0
+$env:NODE_PATH = (Resolve-Path .dart_tool/issue107-xrpl/node_modules).Path
+node test/transaction/data/generate_xrp_reference.cjs
+Get-FileHash test/transaction/data/xrp_reference.json
+```
+
+## I15 地址断言
+
+按[样本](address/data/address.json)逐条检查 27 组主网配置，另测 FIL 主网和测试网前缀。下表按地址条目计数，同一单测可以覆盖多个条目。
+
+| 样本 | 旧版 | 修复版 |
+| --- | --- | --- |
+| 37 条合法地址 | 误拒 2 条 SOL，包括 43 位地址与全零公钥的 Base58 表示 | 37 条通过 |
+| 43 条无效地址 | 误放 SOL 1 条、TRX 2 条、XRP 1 条、FIL 4 条 | 43 条均拒绝 |
+| FIL 网络 | 合法 t410f 地址被拒绝 | f1、f410f、t1、t410f 按网络匹配，保留 0x 格式 |
+
+对每个合法样本断言完整的匹配集合，排除兜底的 `default`。两版观察到的格式重叠相同。
+
+| 集合 | 样本条数 | 边界 |
+| --- | ---: | --- |
+| BTC / BTCB2 | 5 | 主网地址编码相同，交易链身份独立 |
+| ETH / FIL | 2 | 仅 0x 地址，FIL 原生地址仅匹配 FIL |
+| APTOS / SUI | 2 | 0x 加 64 位小写十六进制样本 |
+| SC / SCP | 1 | 同一地址格式 |
+| NEAR / ICP | 2 | 记录现有 64 位十六进制正则重叠，不代表通过 ICP 校验和验证 |
+
+这些集合只描述 SDK 对样本的识别结果，不能用于自动选择收款网络。
+
+## 其他边界对照
+
+| 操作 | 旧版 | 修复版 |
+| --- | --- | --- |
+| 钱包 A 接收 B 的 ETH 公钥 | 返回 A 的地址 | 返回 B 的地址 |
+| 清空导入数组或改写导出数组 | 钱包内部密钥随之改变 | 地址保持不变 |
+| 私钥导入后读取助记词 | 抛出延迟初始化错误 | 返回 `null` |
+| 关闭 Dart VM 断言，传入 129、135、257 位强度 | 分别生成 12、12、24 个单词 | 全部抛出 `ArgumentError` |
+| 合法强度 128、160、192、224、256 | 分别生成 12、15、18、21、24 个单词 | 与旧版一致 |
+| BIP39 和 ECPair 字节上界 | 源码使用 `nextInt(255)`，上限为 254 | 共享函数使用 `nextInt(256)`，确定性测试覆盖 255 |
+| TweetNaCl 的随机源固定返回上界减一，长度取 5、6、7、9、13 | 剩余字节均为 0 | 剩余字节均为 255 |
+
+## 复现新旧版对照
+
+在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。
+
+```powershell
+$base = '.dart_tool/issue107-base'
+New-Item -ItemType Directory -Path $base -ErrorAction Stop | Out-Null
+git -C ../.. archive --format=tar --output=packages/crypto_wallet_util/.dart_tool/issue107-base/base.tar b3fa2fbddf32f174786de161108dd49527be7c08:packages/crypto_wallet_util lib pubspec.yaml analysis_options.yaml
+tar -xf "$base/base.tar" -C $base
+Copy-Item -LiteralPath pubspec.lock -Destination $base
+$tests = @('test/transaction/xrp_test.dart', 'test/address/address_test.dart', 'test/wallet/wallet_key_test.dart')
+foreach ($file in $tests + @('test/transaction/data/xrp.json', 'test/transaction/data/xrp_reference.json', 'test/address/data/address.json')) {
+  $destination = Join-Path $base $file
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+  Copy-Item -LiteralPath $file -Destination $destination
+}
+dart test --reporter failures-only @tests
+Push-Location $base
+try {
+  dart pub get --offline --enforce-lockfile
+  dart test --reporter failures-only @tests
+} finally {
+  Pop-Location
+}
+```
+
+[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 124 项。历史派生路径、Unicode 迁移、App 接入和 Android、iOS 业务验收不在本次对照范围内。
