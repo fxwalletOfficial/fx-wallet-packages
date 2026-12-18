@@ -150,8 +150,17 @@ class AddressUtils {
   // Keep the original callback signature for callers using bool Function(String, dynamic).
   static bool checkFilecoinAddress(String address, dynamic conf) {
     if (address.startsWith('0x')) return checkEthAddress(address);
-    if (conf is! WalletSetting) return false;
-    final prefix = conf.prefix.isEmpty ? conf.privateKeyPrefix : conf.prefix;
+    final String? prefix;
+    if (conf is WalletSetting) {
+      prefix = conf.prefix.isEmpty ? conf.privateKeyPrefix : conf.prefix;
+    } else {
+      // Legacy configs supply the network prefix. Always use the SDK's address rules.
+      try {
+        prefix = conf?.prefix as String?;
+      } catch (_) {
+        return false;
+      }
+    }
     final pattern = switch (prefix) {
       FILECOIN_PREFIX_MAINNET => FILECOIN_MAINNET_REG,
       FILECOIN_PREFIX_TESTNET => FILECOIN_TESTNET_REG,

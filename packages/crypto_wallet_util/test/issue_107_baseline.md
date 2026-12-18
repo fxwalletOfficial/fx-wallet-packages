@@ -16,12 +16,27 @@
 
 ## 公开 API 源码兼容性
 
-[兼容性测试](wallet/public_api_compatibility_test.dart)沿用主分支 `b3fa2fb` 的两种调用写法。在 [4f8f027](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/4f8f0279b7668ca13917c1787579acc2ddb373be) 上，测试文件因缺少 `privateKey` setter 和 FIL 回调类型不匹配而无法编译。恢复后执行 `dart test test/wallet/public_api_compatibility_test.dart`，两项均通过。
+[兼容性测试](wallet/public_api_compatibility_test.dart)沿用主分支 `b3fa2fb` 的两种调用写法。在 [4f8f027](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/4f8f0279b7668ca13917c1787579acc2ddb373be) 上，测试文件因缺少 `privateKey` setter 和 FIL 回调类型不匹配而无法编译。在 `5e577cd` 上执行 `dart test test/wallet/public_api_compatibility_test.dart`，当时的两项测试均通过。
 
 - `WalletType` 的 `wallet.privateKey = bytes` 调用当前钱包的 `initFromPrivateKey`。用合成私钥 1 和 `FiL` 测试网配置核对固定地址。修改输入或读出的字节不改变账户，`mnemonic` 为 `null`，再次赋值被拒绝且地址不变。
-- `AddressUtils.checkFilecoinAddress` 可赋给 `bool Function(String, dynamic)`。原生和 EAM 地址仍使用 `WalletSetting` 校验网络与校验和，其他类型的配置返回 `false`。显式前缀优先，清空后恢复配置的网络。`0x` 地址沿用 EVM 校验。
+- `AddressUtils.checkFilecoinAddress` 可赋给 `bool Function(String, dynamic)`。标准 `WalletSetting` 的显式前缀优先，清空后恢复配置的网络。`0x` 地址沿用 EVM 校验。
 
-第一批定向测试共 329 项通过，包含原有 327 项和以上 2 项。另有 45 项相关交易回归通过。下文的旧版对照沿用各次验证的测试集合。
+## FIL 自定义配置对象
+
+`checkFilecoinAddress` 也接受提供字符串属性 `prefix` 的旧版自定义类和 Dart Record。`f1` 指定主网，`t1` 指定测试网。原生和 EAM 委托地址共用 SDK 的网络、编码和校验和检查。缺少有效前缀时，两类地址均返回 `false`，即使自定义 `regExp` 匹配也不会放行。
+
+用主网前缀和旧版正则构造同一个 Record，对照三个版本的校验结果。
+
+| 样本 | 主分支 `b3fa2fb` | [5e577cd](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/5e577cd35fb0fe5cdd930b907a561e38362eb5ef) | 修复后 |
+| --- | --- | --- | --- |
+| 合法 `f1` 和 `f410f` 地址 | 通过 | 误拒 | 通过 |
+| 测试网 `t1` 地址 | 拒绝 | 拒绝 | 拒绝 |
+| 错误校验和、前缀错位、截短的 EAM 地址 | 误放 | 拒绝 | 拒绝 |
+| 合法 `0x` 地址 | 通过 | 通过 | 通过 |
+
+执行 `dart test test/wallet/public_api_compatibility_test.dart --plain-name "Filecoin legacy configuration"`。新增 3 项在 `5e577cd` 上通过 1 项，主网和测试网用例均失败。修复后 3 项均通过，覆盖两种配置对象、两个网络、原生和 EAM 地址，并验证宽松正则无法绕过检查。
+
+第一批定向测试共 332 项通过，包含原有 329 项和以上 3 项。另有 45 项相关交易回归通过。下文的旧版对照沿用各次验证的测试集合。
 
 ## KAS/KLS 全局配置隔离
 
