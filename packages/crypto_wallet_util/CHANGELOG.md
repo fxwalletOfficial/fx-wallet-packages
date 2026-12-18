@@ -3,48 +3,10 @@
 ## [Unreleased]
 ### Fixed
 
-- XRP accepts raw secp256k1 keys starting with zero as well as keys with a
-  separate version byte. ETH address conversion uses the supplied public key.
-- Wallets copy private key bytes on import and export. Reading the mnemonic
-  after a private key import returns `null`.
-- ECPair and BIP32 copy key buffers on input and output. BIP32 chain codes
-  are also copied. Use assignment to replace a chain code.
-- BIP39 and ECPair use the full byte range. Invalid mnemonic strengths are
-  rejected even with assertions disabled. TweetNaCl fills partial words.
-- Address validation checks the decoded SOL length, TRX and XRP checksums,
-  and the network and checksum of native and delegated EAM Filecoin addresses.
-  These four chain names are case-insensitive for address validation.
-  Both Filecoin validators honor an explicit network prefix and use the
-  configured network when the prefix is empty, including for mixed-case FIL.
-  Filecoin continues to accept EVM addresses.
-- Filecoin private key imports accept any casing of FIL and default to mainnet.
-  Direct `initFromPrivateKey` calls now use the same network prefix as
-  `FileCoin.fromPrivateKey` and `getPrivateKeyWallet`. Explicit prefixes take
-  precedence. Mnemonic derivation is unchanged.
-- Default SOL, TRX, XRP, FIL and BTC wallet settings now validate addresses
-  using the rules for their chain.
-- BTC, BCH and DOGE address validation and private key imports recognize
-  mixed-case chain names. Explicit network settings take precedence over the
-  lookup network. Existing mnemonic lookup and derivation paths are unchanged.
-- Taproot now validates Bitcoin addresses by default and uses the selected
-  network for private key imports, including mixed-case Taproot names.
-  Default BTC and Taproot wallets reject Bitcoin Cash CashAddr addresses.
-- BTC, Taproot, BCH, DOGE and Filecoin wallets now use the current settings
-  after a private key import. BCH uses the active network's CashAddr prefix
-  even when the configured prefix is missing or stale.
-- Default BTC, BCH, DOGE, FIL, SOL, TRX and XRP private key wallets have
-  independent settings. Explicit settings are still used by reference.
-- KAS and KLS short names now use the Kaspa and Karlsen rules for private
-  key imports and address validation. Mnemonic paths are unchanged.
-- Direct KasCoin instances use independent Kaspa settings for address validation.
-- KAS and KLS private key wallets follow changes to the current settings.
-  A prefix set before private key initialization takes effect on successful
-  import. Clearing the override restores the original chain for standard
-  configurations.
-- Setting a KAS or KLS private key wallet prefix no longer changes the
-  global chain settings returned by path lookups or used for address validation.
-- Clearing a Filecoin prefix override restores the original network for
-  private key wallets and both address validators.
+- XRP accepts raw private keys with leading zeros. ETH derives addresses from the supplied public key.
+- Wallets copy key buffers on import and export. Random bytes cover all 256 values. BIP39 validates entropy size in release builds.
+- Address validation checks the decoded length of SOL addresses and the checksums of TRX, XRP and FIL addresses.
+- Private key imports and address checks honor FIL and Bitcoin-family network settings and resolve KAS and KLS aliases.
 
 ## [2.2.0] - 2026-10-21
 ### Changed
