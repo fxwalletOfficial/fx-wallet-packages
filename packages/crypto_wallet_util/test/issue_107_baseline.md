@@ -6,8 +6,9 @@
 | --- | --- | --- |
 | [XRP 交易](transaction/xrp_test.dart) | 10 项失败，均为前导零原始密钥 | 全部通过 |
 | [钱包密钥](wallet/wallet_key_test.dart) | 5 项失败，涉及 XRP、ETH 和私钥导入 | 全部通过 |
+| [助记词生命周期](wallet/mnemonic_lifecycle_test.dart) | 1 项通过，5 项失败 | 6 项全部通过 |
 | [收款地址](address/address_test.dart) | 7 项失败，含网络及匹配集合检查 | 全部通过 |
-| 合计 | 102 通过，22 失败 | 124 通过，0 失败 |
+| 合计 | 103 通过，27 失败 | 130 通过，0 失败 |
 
 ## XRP 独立向量
 
@@ -48,6 +49,25 @@ Get-FileHash test/transaction/data/xrp_reference.json
 
 这些集合只描述 SDK 对样本的识别结果，不能用于自动选择收款网络。
 
+## 助记词生命周期
+
+[生命周期测试](wallet/mnemonic_lifecycle_test.dart) 通过 `EthCoin` 验证 [WalletType](../lib/src/type/wallet_type.dart) 的初始化行为。前三项用 `Completer` 控制首次派生的完成时机和结果，重试时使用真实的 ETH 派生逻辑。地址预览使用两组公开测试助记词和固定预期地址。
+
+| 场景 | 旧版 | 修复版 |
+| --- | --- | --- |
+| 首次派生尚未完成 | 已能读取输入的助记词 | 助记词和私钥均未初始化，派生成功后才可读取 |
+| 首次派生失败 | 抛出原异常，仍能读取本次助记词 | 抛出原异常，助记词和私钥均未初始化 |
+| 失败后在同一对象上换用另一组助记词重试 | 重复写入 `mnemonic` 抛错 | 重试成功，只能读到成功导入的助记词，地址与预期一致 |
+| 助记词钱包预览另一账户 | 错误返回当前账户地址 | 返回目标地址，原助记词和账户地址不变 |
+| 私钥钱包预览另一账户 | 预览前读取 `mnemonic` 已抛错 | 预览前后 `mnemonic` 均为 `null`，返回目标地址，原账户地址不变 |
+| 成功后再次用助记词或私钥初始化 | 拒绝覆盖，原账户不变 | 与旧版一致 |
+
+调用方应等待 `initFromMnemonic` 成功后再读取钱包字段。未初始化时直接读取会抛出延迟初始化错误，只有私钥导入成功后读取 `mnemonic` 才会得到 `null`。
+
+助记词导入成功后，钱包对象通过 `late final String? mnemonic` 持有原字符串。只要对象仍可访问，助记词就可读取。调用方用完后应释放对钱包和助记词的引用。SDK 没有主动清零接口，测试仅验证字段可见性和账户状态，不保证字符串的回收时间或内存擦除。
+
+单独复跑可在包目录执行 `dart test test/wallet/mnemonic_lifecycle_test.dart`。
+
 ## 其他边界对照
 
 | 操作 | 旧版 | 修复版 |
@@ -65,12 +85,12 @@ Get-FileHash test/transaction/data/xrp_reference.json
 在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。
 
 ```powershell
-$base = '.dart_tool/issue107-base'
+$base = ".dart_tool/issue107-base-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $base -ErrorAction Stop | Out-Null
-git -C ../.. archive --format=tar --output=packages/crypto_wallet_util/.dart_tool/issue107-base/base.tar b3fa2fbddf32f174786de161108dd49527be7c08:packages/crypto_wallet_util lib pubspec.yaml analysis_options.yaml
+git -C ../.. archive --format=tar --output="packages/crypto_wallet_util/$base/base.tar" b3fa2fbddf32f174786de161108dd49527be7c08:packages/crypto_wallet_util lib pubspec.yaml analysis_options.yaml
 tar -xf "$base/base.tar" -C $base
 Copy-Item -LiteralPath pubspec.lock -Destination $base
-$tests = @('test/transaction/xrp_test.dart', 'test/address/address_test.dart', 'test/wallet/wallet_key_test.dart')
+$tests = @('test/transaction/xrp_test.dart', 'test/address/address_test.dart', 'test/wallet/wallet_key_test.dart', 'test/wallet/mnemonic_lifecycle_test.dart')
 foreach ($file in $tests + @('test/transaction/data/xrp.json', 'test/transaction/data/xrp_reference.json', 'test/address/data/address.json')) {
   $destination = Join-Path $base $file
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
@@ -86,4 +106,4 @@ try {
 }
 ```
 
-[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 124 项。历史派生路径、Unicode 迁移、App 接入和 Android、iOS 业务验收不在本次对照范围内。
+[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 130 项。历史派生路径、Unicode 迁移、App 接入和 Android、iOS 业务验收不在本次对照范围内。
