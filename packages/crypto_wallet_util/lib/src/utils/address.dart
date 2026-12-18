@@ -146,7 +146,8 @@ class AddressUtils {
 
   static bool checkFilecoinAddress(String address, WalletSetting conf) {
     if (address.startsWith('0x')) return checkEthAddress(address);
-    final pattern = switch (conf.prefix) {
+    final prefix = conf.prefix.isEmpty ? conf.privateKeyPrefix : conf.prefix;
+    final pattern = switch (prefix) {
       FILECOIN_PREFIX_MAINNET => FILECOIN_MAINNET_REG,
       FILECOIN_PREFIX_TESTNET => FILECOIN_TESTNET_REG,
       _ => null,

@@ -23,7 +23,7 @@ class WalletSetting {
   /// Optional decoding check after a regular address matches [regExp].
   final bool Function(String)? addressValidator;
 
-  /// Network prefix for private key imports when the legacy mnemonic setting has no prefix.
+  /// Fallback network prefix for Filecoin private key imports and address validation when [prefix] is empty.
   final String? privateKeyPrefix;
 
   WalletSetting(

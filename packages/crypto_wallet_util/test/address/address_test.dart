@@ -72,24 +72,56 @@ void main() {
     });
   });
 
-  for (final name in ['fil', 'FiL']) {
-    test('$name validates each network prefix and preserves EVM aliases', () {
-      final fil = getChainConfig(name);
-      const native = '16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua';
-      const delegated = '410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4ua';
-      for (final body in [native, delegated]) {
-        expect(AddressUtils.checkAddressValid('f$body', fil.mainnet), isTrue);
-        expect(AddressUtils.checkAddressValid('t$body', fil.testnet), isTrue);
-        expect(AddressUtils.checkAddressValid('f$body', fil.testnet), isFalse);
-        expect(AddressUtils.checkAddressValid('t$body', fil.mainnet), isFalse);
-        expect(AddressUtils.checkAddressValid('T$body', fil.testnet), isFalse);
+  group('Filecoin network validation', () {
+    const native = '16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua';
+    const delegated = '410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4ua';
+    const evm = '0x23ab32843d51fd619464d5D4216d27F2b37e9110';
+
+    void expectNetwork(WalletSetting setting, String network) {
+      final other = network == 'f' ? 't' : 'f';
+      final originalPrefix = setting.prefix;
+      for (final check in [AddressUtils.checkAddressValid, AddressUtils.checkFilecoinAddress]) {
+        for (final body in [native, delegated]) {
+          expect(check('$network$body', setting), isTrue, reason: '$check $network$body');
+          expect(check('$other$body', setting), isFalse, reason: '$check $other$body');
+          expect(check('T$body', setting), isFalse);
+          expect(check('$network${body.substring(0, body.length - 1)}q', setting), isFalse);
+        }
+        expect(check(evm, setting), isTrue);
+        expect(check('${evm}0', setting), isFalse);
       }
-      const evm = '0x23ab32843d51fd619464d5D4216d27F2b37e9110';
-      expect(AddressUtils.checkAddressValid(evm, fil.mainnet), isTrue);
-      expect(AddressUtils.checkAddressValid(evm, fil.testnet), isTrue);
+      expect(setting.prefix, originalPrefix);
+    }
+
+    for (final name in ['fil', 'fiL', 'fIl', 'fIL', 'Fil', 'FiL', 'FIl', 'FIL']) {
+      test('$name uses the configured network for both validators', () {
+        final fil = getChainConfig(name);
+        expectNetwork(fil.mainnet, 'f');
+        expectNetwork(fil.testnet, 't');
+      });
+
+      test('$name honors an explicit prefix in both directions', () {
+        // The lowercase lookup returns a shared configuration. Only mutate local settings.
+        final fil = name == 'fil' ? FILChain() : getChainConfig(name);
+        fil.mainnet.prefix = FILECOIN_PREFIX_TESTNET;
+        fil.testnet.prefix = FILECOIN_PREFIX_MAINNET;
+        expectNetwork(fil.mainnet, 't');
+        expectNetwork(fil.testnet, 'f');
+      });
+    }
+
+    test('invalid explicit prefixes do not fall back to the original network', () {
+      final setting = getChainConfig('FIL').mainnet..prefix = 'x1';
+      for (final check in [AddressUtils.checkAddressValid, AddressUtils.checkFilecoinAddress]) {
+        expect(check('f$native', setting), isFalse);
+        expect(check('t$delegated', setting), isFalse);
+        expect(check(evm, setting), isTrue);
+      }
+      setting.prefix = '';
+      expectNetwork(setting, 'f');
       expect(checkRFC4648Base32('xxf$native', 'f1'), isFalse);
     });
-  }
+  });
 
   test('each address matches exactly the expected mainnet formats', () {
     for (final data in jsonData['example']) {

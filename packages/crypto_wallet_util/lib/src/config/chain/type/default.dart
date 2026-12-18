@@ -11,17 +11,23 @@ class DefaultChain extends ConfChain {
 
   static WalletSetting _setting(String? requestedName, {required bool testnet}) {
     final name = requestedName?.toLowerCase();
+    final isFilecoin = name == 'fil';
     final filPrefix = testnet ? FILECOIN_PREFIX_TESTNET : FILECOIN_PREFIX_MAINNET;
-    return WalletSetting(
+    // Filecoin validation must see any explicit prefix set after lookup.
+    late final WalletSetting setting;
+    setting = WalletSetting(
       bip44Path: BTC_PATH,
       addressType: AddressType.NONE,
-      privateKeyPrefix: name == 'fil' ? filPrefix : null,
-      addressValidator: _addressValidator(name, testnet: testnet),
+      privateKeyPrefix: isFilecoin ? filPrefix : null,
+      addressValidator: isFilecoin
+          ? (address) => AddressUtils.checkFilecoinAddress(address, setting)
+          : _addressValidator(name, testnet: testnet),
     );
+    return setting;
   }
 
   static bool Function(String)? _addressValidator(String? name, {required bool testnet}) {
-    if (!const {'sol', 'trx', 'xrp', 'fil'}.contains(name)) return null;
+    if (!const {'sol', 'trx', 'xrp'}.contains(name)) return null;
 
     return (address) {
       for (final chain in chainConfigs) {

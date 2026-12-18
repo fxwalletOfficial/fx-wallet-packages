@@ -1,20 +1,37 @@
 # #107 第一批 SDK 验收记录
 
-本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。另取 FIL 两次修复前的提交对照，结果见下文。四版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
+本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。另取 FIL 三次修复前的提交对照，结果见下文。各版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
 
 | 同一套测试 | 旧版 | 修复版 |
 | --- | --- | --- |
 | [XRP 交易](transaction/xrp_test.dart) | 10 项失败，均为前导零原始密钥 | 全部通过 |
 | [钱包密钥](wallet/wallet_key_test.dart) | 5 项失败，涉及 XRP、ETH 和私钥导入 | 全部通过 |
 | [助记词生命周期](wallet/mnemonic_lifecycle_test.dart) | 1 项通过，5 项失败 | 6 项全部通过 |
-| [收款地址](address/address_test.dart) | 12 项失败，含链名大小写、网络及匹配集合检查 | 全部通过 |
+| [收款地址](address/address_test.dart) | 27 项失败，含链名大小写、网络及匹配集合检查 | 全部通过 |
 | [底层密钥缓冲区](utils/key_buffer_test.dart) | 7 项失败 | 7 项全部通过 |
 | [FIL 私钥导入](wallet/fil_private_key_test.dart) | 7 项通过，18 项失败 | 25 项全部通过 |
-| 合计 | 112 通过，57 失败 | 169 通过，0 失败 |
+| 合计 | 112 通过，72 失败 | 184 通过，0 失败 |
+
+## FIL 地址校验
+
+同一套 184 项测试在 [bb4861c](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/bb4861c120b8fcc06c03a7a887452b74b469f3ae) 上通过 169 项、失败 15 项。失败均来自 [FIL 网络校验测试](address/address_test.dart)。修复后该组 17 项全部通过。
+
+用 FIL 的 8 种大小写拼写分别查询主网和测试网。先使用原配置，再将主网配置的 `prefix` 改为 `t1`、测试网配置改为 `f1`。每种场景共 16 组，分别检查原生地址和 EAM 委托地址。下表按配置组计数。
+
+| 场景 | `bb4861c` | 修复版 |
+| --- | --- | --- |
+| 原配置，通用入口 `checkAddressValid` | 16/16 组通过 | 16/16 组通过 |
+| 原配置，专用入口 `checkFilecoinAddress` | 2/16 组通过，仅小写 `fil` | 16/16 组通过 |
+| 显式切网，通用入口 | 2/16 组通过，另 14 组拒绝目标网络并放行原网络 | 16/16 组通过 |
+| 显式切网，专用入口 | 16/16 组通过 | 16/16 组通过 |
+
+两个入口现在均按校验时的非空 `prefix` 选网络，为空时才读取 `privateKeyPrefix`。非空但无效的前缀不能回退到原网络。两种入口均拒绝错误网络和损坏的校验和，继续接受合法的 EVM 地址。另用下文合成标量 1 对照三个私钥导入入口，原配置与显式切网各 16 组均生成预期地址，并通过两种校验。
+
+单独复跑可在包目录执行 `dart test test/address/address_test.dart --plain-name "Filecoin network validation"`。本轮只调整地址校验，助记词预览和历史派生逻辑未改。
 
 ## FIL 私钥导入
 
-同一套 169 项测试在 [98fd1ea](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/98fd1ea5e2be832df917d2118a88c357d3741676) 上通过 152 项、失败 17 项，在 [eb017ce](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/eb017ce199189e1e2e5387006b7d030b9e4c33e8) 上通过 155 项、失败 14 项。后者已修复工厂导入，但直接初始化仍会丢失网络前缀。
+同一套 184 项测试在 [98fd1ea](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/98fd1ea5e2be832df917d2118a88c357d3741676) 上通过 152 项、失败 32 项，在 [eb017ce](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/eb017ce199189e1e2e5387006b7d030b9e4c33e8) 上通过 155 项、失败 29 项。扣除上文的 15 项地址校验失败，两个版本分别有 17 项和 14 项私钥导入失败。后者已修复工厂导入，但直接初始化仍会丢失网络前缀。
 
 用合成标量 1 遍历 FIL 的 8 种大小写拼写，每种分别传入 `getChainConfig(name).mainnet` 和 `.testnet`。逐组比对公钥和独立生成的预期地址，要求地址通过对应网络校验，且被另一网络拒绝。
 
@@ -27,7 +44,7 @@
 修复前 16 组的公钥都一致。直接初始化时，除小写 `fil` 外的 14 组只输出 39 位地址主体，缺少主网 `f1` 或测试网 `t1`。现在三个入口统一在 `FileCoin.initFromPrivateKey` 调用父类成功后读取备用前缀。
 
 - `getPrivateKeyWallet` 未收到配置时，所有 FIL 拼写均使用标准主网配置。传入 `walletSetting` 时保留原对象、派生路径和显式前缀。
-- `getChainConfig('FIL')` 的历史回退配置保留空 `prefix`。仅私钥导入使用额外的 `privateKeyPrefix` 区分主网和测试网，显式非空 `prefix` 优先。助记词入口沿用原配置，测试锁定 `fil` 与 `FIL` 各自的原地址。
+- `getChainConfig('FIL')` 的历史回退配置保留空 `prefix`。私钥导入与地址校验使用额外的 `privateKeyPrefix` 区分主网和测试网，显式非空 `prefix` 优先。助记词入口沿用原配置，测试锁定 `fil` 与 `FIL` 各自的原地址。
 - 直接初始化未传配置时使用主网。修改输入字节后地址保持不变，读取助记词返回 `null`。对已用助记词初始化的 `FIL` 钱包再次导入私钥会抛错，原地址和助记词保持不变。
 - 另对 `getPrivateKeyWallet` 逐一检查 8 种拼写。每种拼写验证默认配置、标准主网与测试网、按该拼写查到的主网与测试网，共 40 组。各组均匹配预期地址，通过对应网络校验，且被另一网络拒绝。
 
@@ -133,7 +150,7 @@ Get-FileHash test/transaction/data/xrp_reference.json
 
 ## 复现新旧版对照
 
-在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。将 `$revision` 换为 `98fd1ea` 或 `eb017ce`，可分别复现 FIL 工厂导入或直接初始化修复前的结果。
+在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。将 `$revision` 换为 `98fd1ea`、`eb017ce` 或 `bb4861c`，可分别复现 FIL 工厂导入、直接初始化或地址校验修复前的结果。
 
 ```powershell
 $revision = 'b3fa2fbddf32f174786de161108dd49527be7c08'
@@ -158,4 +175,4 @@ try {
 }
 ```
 
-[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 169 项。本次未改历史派生路径、Unicode 规范化、CKB 或 LTC，未做 App 接入和 Android、iOS 业务验收。
+[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 184 项。本次未改历史派生路径、Unicode 规范化、CKB 或 LTC，未做 App 接入和 Android、iOS 业务验收。

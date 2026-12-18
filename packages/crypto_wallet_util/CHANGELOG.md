@@ -14,6 +14,8 @@
 - Address validation checks the decoded SOL length, TRX and XRP checksums,
   and the network and checksum of native and delegated EAM Filecoin addresses.
   These four chain names are case-insensitive for address validation.
+  Both Filecoin validators honor an explicit network prefix and use the
+  configured network when the prefix is empty, including for mixed-case FIL.
   Filecoin continues to accept EVM addresses.
 - Filecoin private key imports accept any casing of FIL and default to mainnet.
   Direct `initFromPrivateKey` calls now use the same network prefix as
