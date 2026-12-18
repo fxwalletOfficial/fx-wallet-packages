@@ -26,6 +26,9 @@ class WalletSetting {
   /// Fallback network prefix for Filecoin private key imports and address validation when [prefix] is empty.
   final String? privateKeyPrefix;
 
+  /// Bitcoin-family network for validation and private key imports only. Legacy derivation still reads [networkType].
+  final NetworkType? privateKeyNetwork;
+
   WalletSetting(
       {required this.bip44Path,
       this.prefix = '',
@@ -34,6 +37,7 @@ class WalletSetting {
       this.regExp = COMMON_REG,
       this.addressValidator,
       this.privateKeyPrefix,
+      this.privateKeyNetwork,
       this.addressType = AddressType.NONE});
 }
 

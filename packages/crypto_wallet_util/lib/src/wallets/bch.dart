@@ -4,6 +4,7 @@ import 'package:crypto_wallet_util/src/config/chain/btc/bch.dart';
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_base_hd/src/crypto/keypair/ec_private.dart';
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart' as btc;
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show NetworkType;
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 
 /// Create a **bch** wallet using mnemonic or private key,
@@ -14,6 +15,7 @@ class BchCoin extends WalletType {
   final _defaultWalletSetting = BCHChain().mainnet;
   final sighashType = btc.SIGHASH_ALL | btc.SIGHASH_BITCOINCASHBIP143;
   late WalletSetting setting;
+  NetworkType? _importNetwork;
   BchCoin({setting}) {
     this.setting = setting ?? _defaultWalletSetting;
   }
@@ -31,6 +33,12 @@ class BchCoin extends WalletType {
   }
 
   @override
+  void initFromPrivateKey(Uint8List privateKey) {
+    super.initFromPrivateKey(privateKey);
+    _importNetwork = setting.privateKeyNetwork;
+  }
+
+  @override
   Future<Uint8List> mnemonicToPrivateKey(String mnemonic) async {
     return HDWallet.bip32DerivePath(mnemonic, setting.bip44Path);
   }
@@ -45,14 +53,15 @@ class BchCoin extends WalletType {
     // First generate Legacy format address
     final addressBytes = sha160fromByte(publicKey);
     Uint8List versionedHash = Uint8List(21);
-    versionedHash[0] = setting.networkType!.pubKeyHash;
+    final network = (setting.networkType ?? _importNetwork)!;
+    versionedHash[0] = network.pubKeyHash;
     versionedHash.setRange(1, 21, addressBytes);
     final legacyAddress = getBase58Address(versionedHash);
 
     // Use legacyToBch method to convert to BCH CashAddr format
     return btc.Address.legacyToBch(
       address: legacyAddress,
-      prefix: setting.prefix
+      prefix: setting.prefix.isEmpty && _importNetwork != null ? network.prefix! : setting.prefix,
     );
   }
 

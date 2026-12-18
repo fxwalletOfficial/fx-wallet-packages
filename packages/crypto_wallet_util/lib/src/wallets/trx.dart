@@ -3,16 +3,15 @@ import 'dart:typed_data';
 import 'package:crypto_wallet_util/src/utils/bip32/src/utils/base58.dart';
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
-import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/config/chain/regular/trx.dart';
 
 /// Create a **trx** wallet using mnemonic or private key,
 /// with a signature algorithm of [EcdaSignature] and an address type of [base58].
 class TrxCoin extends WalletType {
-  final _default = WalletSetting(bip44Path: TRX_PATH);
   WalletSetting? setting;
 
   TrxCoin({setting}) {
-    this.setting = setting ?? _default;
+    this.setting = setting ?? TRXChain().mainnet;
   }
 
   static Future<TrxCoin> fromMnemonic(String mnemonic,

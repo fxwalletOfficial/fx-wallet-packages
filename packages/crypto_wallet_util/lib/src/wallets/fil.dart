@@ -4,18 +4,17 @@ import 'package:secp256k1_ecdsa/secp256k1.dart';
 
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/base32/fil.dart';
 import 'package:crypto_wallet_util/src/config/constants/constants.dart';
 
 /// Create a **filecoin** wallet using mnemonic or private key,
 /// with a signature algorithm of [secp256k1].
 class FileCoin extends WalletType {
-  final _default =
-      WalletSetting(bip44Path: FILECOIN_PATH, prefix: FILECOIN_PREFIX_MAINNET);
   WalletSetting? setting;
   String _importPrefix = '';
 
   FileCoin({setting}) {
-    this.setting = setting ?? _default;
+    this.setting = setting ?? FILChain().mainnet;
   }
 
   static Future<FileCoin> fromMnemonic(String mnemonic,

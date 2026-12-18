@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show NetworkType;
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'package:crypto_wallet_util/src/config/constants/constants.dart';
 
@@ -10,10 +11,11 @@ import 'package:crypto_wallet_util/src/forked_lib/bitcoin_base_hd/src/crypto/key
 /// Create a **btc** wallet using mnemonic or private key,
 /// with a signature algorithm of [EcdaSignature] or [Schnorr] and an address type of [btc]
 class BtcCoin extends WalletType {
-  final _default = WalletSetting(bip44Path: BTC_PATH);
+  final _default = WalletSetting(bip44Path: BTC_PATH, addressType: AddressType.BTC);
   final _taproot = WalletSetting(bip44Path: TAPROOT_PATH);
   final isTaproot;
   WalletSetting? setting;
+  NetworkType? _importNetwork;
   BtcCoin({WalletSetting? setting, this.isTaproot = false}) {
     // Keep the caller's setting by reference so any later network state
     // (`networkType`) stays observable. The network and derivation scheme are
@@ -44,6 +46,12 @@ class BtcCoin extends WalletType {
   }
 
   @override
+  void initFromPrivateKey(Uint8List privateKey) {
+    super.initFromPrivateKey(privateKey);
+    _importNetwork = setting?.privateKeyNetwork;
+  }
+
+  @override
   Future<Uint8List> mnemonicToPrivateKey(String mnemonic) async {
     // Taproot always derives on the BIP86 path, independent of the network
     // carried by [setting]; other script types honour the setting's path.
@@ -58,8 +66,8 @@ class BtcCoin extends WalletType {
 
   @override
   String publicKeyToAddress(Uint8List publicKey) {
+    final networkType = setting?.networkType ?? _importNetwork;
     if (isTaproot) {
-      final networkType = setting?.networkType;
       final hrp = networkType == null ? 'bc' : networkType.bech32;
       if (hrp == null) {
         throw ArgumentError('Taproot networkType must define a bech32 HRP');
@@ -68,7 +76,7 @@ class BtcCoin extends WalletType {
     } else {
       final addressBytes = sha160fromByte(publicKey);
       Uint8List versionedHash = Uint8List(21);
-      versionedHash[0] = setting?.networkType?.pubKeyHash ?? 0x00;
+      versionedHash[0] = networkType?.pubKeyHash ?? 0x00;
       versionedHash.setRange(1, 21, addressBytes);
       return getBase58Address(versionedHash);
     }

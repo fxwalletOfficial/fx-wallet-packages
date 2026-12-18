@@ -4,15 +4,14 @@ import 'package:crypto_wallet_util/src/forked_lib/xrpl_dart/xrpl_dart.dart';
 
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
-import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/config/chain/regular/xrp.dart';
 
 /// Create a **xrp** wallet using mnemonic or private key,
 /// with a signature algorithm of [EcdaSignature].
 class XrpCoin extends WalletType {
-  final _default = WalletSetting(bip44Path: XRP_PATH);
   WalletSetting? setting;
   XrpCoin({setting}) {
-    this.setting = setting ?? _default;
+    this.setting = setting ?? XRPChain().mainnet;
   }
 
   static Future<XrpCoin> fromMnemonic(String mnemonic,

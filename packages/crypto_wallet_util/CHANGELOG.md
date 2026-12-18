@@ -21,6 +21,11 @@
   Direct `initFromPrivateKey` calls now use the same network prefix as
   `FileCoin.fromPrivateKey` and `getPrivateKeyWallet`. Explicit prefixes take
   precedence. Mnemonic derivation is unchanged.
+- Default SOL, TRX, XRP, FIL and BTC wallet settings now validate addresses
+  using the rules for their chain.
+- BTC, BCH and DOGE address validation and private key imports recognize
+  mixed-case chain names. Explicit network settings take precedence over the
+  lookup network. Existing mnemonic lookup and derivation paths are unchanged.
 
 ## [2.2.0] - 2026-10-21
 ### Changed

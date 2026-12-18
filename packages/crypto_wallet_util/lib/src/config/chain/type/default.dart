@@ -11,6 +11,24 @@ class DefaultChain extends ConfChain {
 
   static WalletSetting _setting(String? requestedName, {required bool testnet}) {
     final name = requestedName?.toLowerCase();
+    // Do not populate networkType or change the path used by existing mnemonic wallets.
+    final bitcoinChain = switch (name) {
+      'btc' => BTCChain(),
+      'bch' => BCHChain(),
+      'doge' => DOGEChain(),
+      _ => null,
+    };
+    if (bitcoinChain != null) {
+      final network = (testnet ? bitcoinChain.testnet : bitcoinChain.mainnet).networkType!;
+      late final WalletSetting setting;
+      setting = WalletSetting(
+        bip44Path: BTC_PATH,
+        privateKeyNetwork: network,
+        addressValidator: (address) => AddressUtils.checkBtcAddress(address, setting.networkType ?? network),
+      );
+      return setting;
+    }
+
     final isFilecoin = name == 'fil';
     final filPrefix = testnet ? FILECOIN_PREFIX_TESTNET : FILECOIN_PREFIX_MAINNET;
     // Filecoin validation must see any explicit prefix set after lookup.
