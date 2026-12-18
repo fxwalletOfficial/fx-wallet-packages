@@ -1,6 +1,6 @@
 # #107 第一批 SDK 验收记录
 
-本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。主分支、`e12cd9a` 与修复版对照 8 个文件共 314 项，较早六个提交沿用前 7 个文件共 285 项的记录。与 `16ba88e` 对照的 4 项回归测试单独列出。各版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
+本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。主分支、`e12cd9a` 与修复版对照 8 个文件共 314 项，较早六个提交沿用前 7 个文件共 285 项的记录。网络回归的 8 项测试按修复前版本分别列出。各版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
 
 | 同一套测试 | 旧版 | 修复版 |
 | --- | --- | --- |
@@ -14,6 +14,17 @@
 | [KAS/KLS 默认校验和私钥钱包配置](wallet/kas_address_test.dart) | 29 项失败 | 29 项全部通过 |
 | 合计 | 131 通过，183 失败 | 314 通过，0 失败 |
 
+## KAS/KLS 全局配置隔离
+
+`getChainConfigByBip44Path` 返回 `chainConfigs` 中的对象。在 [86b8bf8](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/86b8bf843eabd68110f6a9cd686bb3b9038c1c4e) 上，私钥钱包设置 `wallet.prefix` 会改写全局前缀。将 Kaspa 切到 Karlsen 后，I15 的 Kaspa 样本没有匹配项，Karlsen 样本同时匹配两条链。反向切换也会污染全局配置。
+
+现在仅当私钥钱包向全局 KAS/KLS 配置写入前缀时，才为当前钱包复制配置。初始化前的显式赋值仍在导入成功后生效，导入后可直接切换，清空覆盖值后恢复原链。其他钱包、后续按路径查询和全局地址校验不受影响。调用方自行创建的配置仍按引用使用。
+
+- [新增 4 项回归](wallet/wallet_network_regression_test.dart#L69)覆盖两个方向、初始化前后赋值，每项检查主网与测试网。修复前 4 项均失败，修复后 4 项均通过。单测使用原 I15 样本断言两条链的完整匹配集合，并核对当前钱包的地址、原路径及共用原配置的另一个钱包。
+- 另对每次切换复跑完整 I15 样本。修复前主网配置切换后仅 35/37 条合法地址匹配预期，修复后 8 组均为 37/37，43 条无效地址均被拒绝。地址格式规则保持不变。
+- 在包目录执行 `dart test test/wallet/wallet_network_regression_test.dart --plain-name "global KAS/KLS settings"`。对照旧版时按文末步骤将 `$revision` 设为 `86b8bf8`，`$tests` 设为 `@('test/wallet/wallet_network_regression_test.dart')`。该文件原有 4 项在两版上均通过。
+- 第一批 SDK 定向测试共 327 项通过，包含上表 314 项、随机数 5 项和网络回归 8 项。另有 BTC、BCH、KAS 相关交易测试 45 项通过。
+
 ## BTC 与 Taproot 默认校验、KAS 与 KLS 初始化前缀
 
 [e42e19f](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/e42e19fb9cbe95e7814d124430f8c165db9ae0a8) 修复 [#107](https://github.com/fxwalletOfficial/fx-wallet-packages/issues/107) 中的地址网络一致性，以及私钥导入对显式链前缀的处理。[4 项回归测试](wallet/wallet_network_regression_test.dart)在 [16ba88e](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/16ba88e5ad7af15a950391ab93f4b8afab4346a6) 上均失败，修复后全部通过。
@@ -25,7 +36,7 @@
 
 BTC 使用[原有地址样本](address/data/address.json)。KAS、KLS 复用下文的独立向量。显式指定的 `wallet.prefix` 仅在私钥初始化成功后同步到当前配置。未指定时保留调用方对 `setting.prefix` 的修改。未改历史钱包派生和助记词逻辑。
 
-在包目录执行 `dart test test/wallet/wallet_network_regression_test.dart` 可单独复跑。对照修复前版本时，将下文复现步骤的 `$revision` 设为 `16ba88e`，将 `$tests` 设为 `@('test/wallet/wallet_network_regression_test.dart')`。这 4 项与上表 314 项及随机数 5 项合计 323 项，在 `e42e19f` 和当前版本上均通过。当前版本另有 BTC、BCH 和 KAS 相关交易测试 45 项通过。
+在包目录执行 `dart test test/wallet/wallet_network_regression_test.dart` 可复跑网络回归文件。对照修复前版本时，将下文复现步骤的 `$revision` 设为 `16ba88e`，将 `$tests` 设为 `@('test/wallet/wallet_network_regression_test.dart')`。最初的 4 项与上表 314 项及随机数 5 项合计 323 项，在 `e42e19f` 和 `86b8bf8` 上均通过。
 
 ## KAS/KLS 默认校验和私钥钱包配置
 
@@ -39,7 +50,7 @@ BTC 使用[原有地址样本](address/data/address.json)。KAS、KLS 复用下�
 | 私钥钱包前缀变更 | 0/28 | 28/28 | 直接初始化前修改配置，导入后原地修改、整体替换、反向切换或清空覆盖值，公钥、地址、地址校验和验签均与当前链一致 |
 
 - **独立向量** 与下文的[短名测试](wallet/wallet_address_setting_test.dart)共用合成标量 1 对应的两条固定地址，按当前前缀核对公钥、地址和验签结果。
-- **配置切换** 另遍历每条链的完整小写名称、8 种短名拼写及两套网络配置。每条链的 18 组均通过原地修改、配置替换及初始化前修改检查。私钥钱包的 `wallet.prefix` 赋值会同步到当前配置。显式传入同一个配置的调用方仍共享修改。标准配置清空覆盖值后恢复原链，读取时保留配置中的空字符串。
+- **配置切换** 另遍历每条链的完整小写名称、8 种短名拼写及两套网络配置。每条链的 18 组均通过原地修改、配置替换及初始化前修改检查。写入 `wallet.prefix` 时，全局配置按上文规则隔离。显式共享同一份非全局配置的调用方仍共享修改。标准配置清空覆盖值后恢复原链，读取时保留配置中的空字符串。
 - **派生对照** 用同一组公开助记词对照 `e12cd9a`，上述 36 组配置与直接调用 `KasCoin.fromMnemonic` 的 1 组样本，派生路径、前缀、公钥和地址均保持一致。此次未调整助记词逻辑，样本对照不覆盖全部历史钱包。
 
 ## 默认配置隔离、KAS/KLS 短名与 FIL 前缀恢复

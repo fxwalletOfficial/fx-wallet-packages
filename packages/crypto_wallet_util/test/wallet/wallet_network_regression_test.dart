@@ -65,4 +65,43 @@ void main() {
       }
     });
   }
+
+  group('global KAS/KLS settings', () {
+    for (final (original, selected, path) in [(KAS_PREFIX, KLS_PREFIX, KAS_PATH), (KLS_PREFIX, KAS_PREFIX, KLS_PATH)]) {
+      for (final beforeImport in [true, false]) {
+        test('$original to $selected ${beforeImport ? 'before' : 'after'} import keeps the registry unchanged', () {
+          final chain = getChainConfigByBip44Path(path);
+          for (final shared in [chain.mainnet, chain.testnet]) {
+            final previous = shared.prefix;
+            addTearDown(() => shared.prefix = previous);
+            final other = KasCoin.fromPrivateKey(key, shared);
+            final wallet = KasCoin(setting: shared);
+            if (beforeImport) wallet.prefix = selected;
+            wallet.initFromPrivateKey(bytes);
+            if (!beforeImport) wallet.prefix = selected;
+
+            expect(wallet.address, addresses[selected]);
+            expect(AddressUtils.checkAddressValid(wallet.address, wallet.setting!), isTrue);
+
+            // I15 uses the registry, so check both original samples after the override.
+            for (final name in [original, selected]) {
+              final row = samples.singleWhere((row) => row['name'] == name);
+              for (final address in row['address']) {
+                final matches = [
+                  for (final config in chainConfigs)
+                    if (config.name != 'default' && AddressUtils.checkAddressValid(address, config.mainnet)) config.name,
+                ];
+                expect(matches, [name]);
+              }
+            }
+            expect(shared.prefix, original);
+            expect(other.address, addresses[original]);
+            expect(wallet.setting!.bip44Path, path);
+            wallet.prefix = '';
+            expect(wallet.address, addresses[original]);
+          }
+        });
+      }
+    }
+  });
 }

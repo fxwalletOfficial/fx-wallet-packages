@@ -41,6 +41,8 @@
   A prefix set before private key initialization takes effect on successful
   import. Clearing the override restores the original chain for standard
   configurations.
+- Setting a KAS or KLS private key wallet prefix no longer changes the
+  global chain settings returned by path lookups or used for address validation.
 - Clearing a Filecoin prefix override restores the original network for
   private key wallets and both address validators.
 

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:crypto_wallet_util/src/config/chain/kas/kas.dart';
+import 'package:crypto_wallet_util/src/config/chain/chains.dart' show KASChain, KLSChain, chainConfigs;
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/bech32/bech32.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
@@ -36,11 +36,32 @@ class KasCoin extends WalletType {
   set prefix(String? value) {
     final config = setting;
     if (_isPrivateKeyImport && config != null) {
-      config.prefix = value ?? '';
+      _setPrivateKeyPrefix(config, value ?? '');
     } else {
       _initialPrefix = value;
       _prefixSetBeforeImport = true;
     }
+  }
+
+  void _setPrivateKeyPrefix(WalletSetting config, String value) {
+    // Path lookups return registry objects used by address validation. Only detach those on write.
+    final shared = chainConfigs.any((chain) =>
+        (chain is KASChain || chain is KLSChain) && (identical(config, chain.mainnet) || identical(config, chain.testnet)));
+    if (!shared) {
+      config.prefix = value;
+      return;
+    }
+    setting = WalletSetting(
+      bip44Path: config.bip44Path,
+      prefix: value,
+      addressType: config.addressType,
+      networkType: config.networkType,
+      bech32Length: config.bech32Length,
+      regExp: config.regExp,
+      addressValidator: config.addressValidator,
+      privateKeyPrefix: config.privateKeyPrefix,
+      privateKeyNetwork: config.privateKeyNetwork,
+    );
   }
 
   static Future<KasCoin> fromMnemonic(String mnemonic,
@@ -60,7 +81,8 @@ class KasCoin extends WalletType {
   void initFromPrivateKey(Uint8List privateKey) {
     super.initFromPrivateKey(privateKey);
     // Only replay an explicit assignment. Otherwise keep any edits to the supplied setting.
-    if (_prefixSetBeforeImport) setting?.prefix = _initialPrefix ?? '';
+    final config = setting;
+    if (_prefixSetBeforeImport && config != null) _setPrivateKeyPrefix(config, _initialPrefix ?? '');
     _isPrivateKeyImport = true;
   }
 
