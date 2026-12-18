@@ -66,6 +66,33 @@ void main() {
     }
   }
 
+  for (final name in ['fil', 'FIL', 'FiL']) {
+    for (final testnet in [false, true]) {
+      test('$name ${testnet ? 'testnet' : 'mainnet'} restores its network after clearing a prefix override', () {
+        final config = name == 'fil' ? FILChain() : getChainConfig(name);
+        final setting = testnet ? config.testnet : config.mainnet;
+        final expected = testnet ? testnetAddress : mainnetAddress;
+        final other = testnet ? mainnetAddress : testnetAddress;
+        final wallet = getPrivateKeyWallet(name, key, walletSetting: setting);
+        expect(wallet.address, expected);
+        setting.prefix = testnet ? FILECOIN_PREFIX_MAINNET : FILECOIN_PREFIX_TESTNET;
+        expect(wallet.address, other);
+        setting.prefix = '';
+        expect(wallet.address, expected);
+        expect(FileCoin.fromPrivateKey(key, setting).address, expected);
+        expect((FileCoin(setting: setting)..initFromPrivateKey(Uint8List(32)..last = 1)).address, expected);
+        for (final check in [AddressUtils.checkAddressValid, AddressUtils.checkFilecoinAddress]) {
+          expect(check(expected, setting), isTrue);
+          expect(check(other, setting), isFalse);
+          const delegated = '410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4ua';
+          expect(check('f$delegated', setting), !testnet);
+          expect(check('t$delegated', setting), testnet);
+        }
+        expect(setting.prefix, isEmpty);
+      });
+    }
+  }
+
   test('an explicit prefix wins over the network of the fallback configuration', () {
     final setting = getChainConfig('FIL').mainnet..prefix = FILECOIN_PREFIX_TESTNET;
     final direct = FileCoin(setting: setting)..initFromPrivateKey(Uint8List(32)..last = 1);

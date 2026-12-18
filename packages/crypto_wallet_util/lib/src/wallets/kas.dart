@@ -37,6 +37,16 @@ class KasCoin extends WalletType {
   }
 
   @override
+  void initFromPrivateKey(Uint8List privateKey) {
+    super.initFromPrivateKey(privateKey);
+    // Resolve the short name only after a successful import, without changing the caller's setting.
+    final config = setting!;
+    if (config.prefix.isEmpty && config.privateKeyPrefix != null) {
+      prefix = config.privateKeyPrefix;
+    }
+  }
+
+  @override
   Future<Uint8List> mnemonicToPrivateKey(String mnemonic) async {
     switch (prefix) {
       case KAS_PREFIX:

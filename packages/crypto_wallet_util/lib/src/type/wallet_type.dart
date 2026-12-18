@@ -23,7 +23,7 @@ class WalletSetting {
   /// Optional decoding check after a regular address matches [regExp].
   final bool Function(String)? addressValidator;
 
-  /// Fallback network prefix for Filecoin private key imports and address validation when [prefix] is empty.
+  /// Fallback prefix for private key imports and address validation only. Mnemonic derivation uses [prefix].
   final String? privateKeyPrefix;
 
   /// Bitcoin-family network for validation and private key imports only. Legacy derivation still reads [networkType].

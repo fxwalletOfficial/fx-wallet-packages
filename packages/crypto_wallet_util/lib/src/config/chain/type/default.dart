@@ -29,6 +29,18 @@ class DefaultChain extends ConfChain {
       return setting;
     }
 
+    if (name == 'kas' || name == 'kls') {
+      // Short names historically have an empty prefix and BTC_PATH for mnemonic derivation.
+      final prefix = name == 'kas' ? KAS_PREFIX : KLS_PREFIX;
+      late final WalletSetting setting;
+      setting = WalletSetting(
+        bip44Path: BTC_PATH,
+        privateKeyPrefix: prefix,
+        addressValidator: (address) => AddressUtils.checkKasAddress(address, setting.prefix.isEmpty ? prefix : setting.prefix),
+      );
+      return setting;
+    }
+
     final isFilecoin = name == 'fil';
     final filPrefix = testnet ? FILECOIN_PREFIX_TESTNET : FILECOIN_PREFIX_MAINNET;
     // Filecoin validation must see any explicit prefix set after lookup.

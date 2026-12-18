@@ -109,12 +109,20 @@ WalletType getPrivateKeyWallet(
   WalletSetting? walletSetting,
 }) {
   final wallet = getWallet(coin);
-  // Normalize only the private key lookup. Mnemonic wallets keep their original chain spelling.
-  final name = switch (wallet) {
-    Wallet.FIL || Wallet.BTC || Wallet.BCH || Wallet.DOGE => coin.toLowerCase(),
-    _ => coin,
-  };
-  final setting = walletSetting ?? getChainConfig(name).mainnet;
+  // Keep explicit settings by reference. A private key import must not mutate the shared chain defaults.
+  final setting = walletSetting ??
+      switch (wallet) {
+        Wallet.BTC => BTCChain().mainnet,
+        Wallet.BCH => BCHChain().mainnet,
+        Wallet.DOGE => DOGEChain().mainnet,
+        Wallet.FIL => FILChain().mainnet,
+        Wallet.KAS => KASChain().mainnet,
+        Wallet.KLS => KLSChain().mainnet,
+        Wallet.SOL when coin == 'sol' => SOLChain().mainnet,
+        Wallet.TRX when coin == 'trx' => TRXChain().mainnet,
+        Wallet.XRP when coin == 'xrp' => XRPChain().mainnet,
+        _ => getChainConfig(coin).mainnet,
+      };
   switch (wallet) {
     case Wallet.NONE:
       throw Exception('Unsupported chain');

@@ -31,6 +31,12 @@
 - BTC, Taproot, BCH, DOGE and Filecoin wallets now use the current settings
   after a private key import. BCH uses the active network's CashAddr prefix
   even when the configured prefix is missing or stale.
+- Default BTC, BCH, DOGE, FIL, SOL, TRX and XRP private key wallets have
+  independent settings. Explicit settings are still used by reference.
+- KAS and KLS short names now use the Kaspa and Karlsen rules for private
+  key imports and address validation. Mnemonic paths are unchanged.
+- Clearing a Filecoin prefix override restores the original network for
+  private key wallets and both address validators.
 
 ## [2.2.0] - 2026-10-21
 ### Changed
