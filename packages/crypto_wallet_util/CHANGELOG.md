@@ -35,6 +35,12 @@
   independent settings. Explicit settings are still used by reference.
 - KAS and KLS short names now use the Kaspa and Karlsen rules for private
   key imports and address validation. Mnemonic paths are unchanged.
+- KAS and KLS now check the exact address prefix and separator, version,
+  payload length and Base32 padding in addition to the checksum. Direct
+  KasCoin instances use Kaspa validation by default.
+- KAS and KLS private key wallets follow changes to the current settings.
+  Setting the wallet prefix updates those settings. Clearing the override
+  restores the original chain for standard configurations.
 - Clearing a Filecoin prefix override restores the original network for
   private key wallets and both address validators.
 

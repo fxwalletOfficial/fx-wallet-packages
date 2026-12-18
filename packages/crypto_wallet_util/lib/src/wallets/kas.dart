@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:crypto_wallet_util/src/config/chain/kas/kas.dart';
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/bech32/bech32.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
@@ -15,12 +16,29 @@ final KLS_DECODE = [11, 1, 18, 12, 19, 5, 14, 0];
 /// with a signature algorithm of [EcdaSignature] and an address type of [bech32]
 /// Default create kas wallet.
 class KasCoin extends WalletType {
-  final _default = WalletSetting(bip44Path: KAS_PATH, prefix: KAS_PREFIX);
   WalletSetting? setting;
-  String? prefix;
+  String? _initialPrefix;
+  bool _isPrivateKeyImport = false;
+
   KasCoin({setting}) {
-    this.setting = setting ?? _default;
-    prefix = this.setting!.prefix;
+    this.setting = setting ?? KASChain().mainnet;
+    _initialPrefix = this.setting!.prefix;
+  }
+
+  // Only private key wallets follow live settings. Mnemonic wallets retain their original prefix.
+  String? get prefix {
+    final config = setting;
+    if (!_isPrivateKeyImport || config == null) return _initialPrefix;
+    return config.prefix.isEmpty ? config.privateKeyPrefix ?? '' : config.prefix;
+  }
+
+  set prefix(String? value) {
+    final config = setting;
+    if (_isPrivateKeyImport && config != null) {
+      config.prefix = value ?? '';
+    } else {
+      _initialPrefix = value;
+    }
   }
 
   static Future<KasCoin> fromMnemonic(String mnemonic,
@@ -39,11 +57,7 @@ class KasCoin extends WalletType {
   @override
   void initFromPrivateKey(Uint8List privateKey) {
     super.initFromPrivateKey(privateKey);
-    // Resolve the short name only after a successful import, without changing the caller's setting.
-    final config = setting!;
-    if (config.prefix.isEmpty && config.privateKeyPrefix != null) {
-      prefix = config.privateKeyPrefix;
-    }
+    _isPrivateKeyImport = true;
   }
 
   @override

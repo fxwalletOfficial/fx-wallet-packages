@@ -1,6 +1,6 @@
 # #107 第一批 SDK 验收记录
 
-本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。另取六个中间提交对照，结果见下文。各版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
+本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。另取七个中间提交对照。主分支、`e12cd9a` 与修复版对照 8 个文件共 334 项，较早六个提交沿用前 7 个文件共 285 项的记录。各版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
 
 | 同一套测试 | 旧版 | 修复版 |
 | --- | --- | --- |
@@ -11,11 +11,26 @@
 | [底层密钥缓冲区](utils/key_buffer_test.dart) | 7 项失败 | 7 项全部通过 |
 | [FIL 私钥导入](wallet/fil_private_key_test.dart) | 7 项通过，24 项失败 | 31 项全部通过 |
 | [钱包默认配置、链名与网络切换](wallet/wallet_address_setting_test.dart) | 19 项通过，76 项失败 | 95 项全部通过 |
-| 合计 | 131 通过，154 失败 | 285 通过，0 失败 |
+| [KAS/KLS 地址和私钥钱包](wallet/kas_address_test.dart) | 2 项通过，47 项失败 | 49 项全部通过 |
+| 合计 | 133 通过，201 失败 | 334 通过，0 失败 |
+
+## KAS/KLS 地址校验和私钥钱包配置
+
+在本轮修复前的 [e12cd9a](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/e12cd9a49ee7eb7c1eef63e97c74744c072fbfcc) 上，334 项中通过 289 项，失败的 45 项均来自本轮新增的测试。在包目录执行 `dart test test/wallet/kas_address_test.dart` 可单独复跑以下 49 项。
+
+| 新增用例 | `e12cd9a` 通过 | 修复版通过 | 验收条件 |
+| --- | ---: | ---: | --- |
+| KAS/KLS 地址格式 | 4/20 | 20/20 | 两条链都接受三种合法版本，拒绝错误前缀、多余或缺失的冒号、非法字符、错误校验和，以及校验和正确但版本、长度或填充错误的地址 |
+| 默认 KasCoin | 0/1 | 1/1 | `KasCoin()` 与 `KasCoin.fromPrivateKey` 各自使用独立的 Kaspa 配置，拒绝 `abc`、Karlsen 地址及错误长度的地址 |
+| 私钥钱包前缀变更 | 0/28 | 28/28 | 直接初始化前修改配置，导入后原地修改、整体替换、反向切换或清空覆盖值，公钥、地址、地址校验和验签均与当前链一致 |
+
+- **独立向量** 按 [Kaspa](https://github.com/kaspanet/kaspad/blob/master/util/address.go) 与 [Karlsen](https://github.com/karlsen-network/karlsend/blob/master/util/address.go) 的地址定义，用 Node.js `node:crypto` 生成合成标量 1 的压缩公钥。版本 0 使用 32 字节横坐标，版本 1 使用 33 字节压缩公钥，版本 8 使用横坐标作为 32 字节脚本哈希样本。独立将版本和载荷转成 5 位分组，按各链前缀计算 8 个校验字符。对错误长度、版本 255 和非零填充同样重新计算校验和。
+- **配置切换** 另遍历每条链的完整小写名称、8 种短名拼写及两套网络配置。每条链的 18 组均通过原地修改、配置替换及初始化前修改检查。私钥钱包的 `wallet.prefix` 赋值会同步到当前配置。显式传入同一个配置的调用方仍共享修改。标准配置清空覆盖值后恢复原链，读取时保留配置中的空字符串。
+- **派生对照** 用同一组公开助记词对照 `e12cd9a`，上述 36 组配置与直接调用 `KasCoin.fromMnemonic` 的 1 组样本，派生路径、前缀、公钥和地址均保持一致。此次未调整助记词逻辑，样本对照不覆盖全部历史钱包。
 
 ## 默认配置隔离、KAS/KLS 短名与 FIL 前缀恢复
 
-同一套 285 项测试在 [3420075](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/342007528f27ae6745bc21cfffc49f48a1c70fde) 上通过 263 项、失败 22 项。下表列出本轮新增的 30 项。在包目录执行 `dart test test/wallet/wallet_address_setting_test.dart test/wallet/fil_private_key_test.dart` 可复跑相关的 126 项。
+同一套 285 项测试在 [3420075](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/342007528f27ae6745bc21cfffc49f48a1c70fde) 上通过 263 项、失败 22 项。下表列出该轮新增的 30 项。在包目录执行 `dart test test/wallet/wallet_address_setting_test.dart test/wallet/fil_private_key_test.dart` 可复跑相关的 126 项。
 
 | 新增用例 | `3420075` 通过 | 修复版通过 | 验收条件 |
 | --- | ---: | ---: | --- |
@@ -209,7 +224,7 @@ Get-FileHash test/transaction/data/xrp_reference.json
 
 ## 复现新旧版对照
 
-在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。将 `$revision` 换为 `3420075` 可复现本轮修复前的结果。换为 `79f2065`、`f75142a` 可分别复现 Taproot 切网和钱包默认配置修复前的结果。换为 `98fd1ea`、`eb017ce` 或 `bb4861c`，可分别复现 FIL 工厂导入、直接初始化或地址校验修复前的结果。
+在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。将 `$revision` 换为 `e12cd9a` 可复现本轮修复前的结果。复现较早的 285 项对照时，在定义 `$tests` 后、复制测试前执行 `$tests = $tests[0..6]`。将 `$revision` 换为 `3420075` 可复现默认配置隔离、短名及 FIL 前缀恢复修复前的结果。换为 `79f2065`、`f75142a` 可分别复现 Taproot 切网和钱包默认配置修复前的结果。换为 `98fd1ea`、`eb017ce` 或 `bb4861c`，可分别复现 FIL 工厂导入、直接初始化或地址校验修复前的结果。
 
 ```powershell
 $revision = 'b3fa2fbddf32f174786de161108dd49527be7c08'
@@ -218,7 +233,7 @@ New-Item -ItemType Directory -Path $base -ErrorAction Stop | Out-Null
 git -C ../.. archive --format=tar --output="packages/crypto_wallet_util/$base/base.tar" "${revision}:packages/crypto_wallet_util" lib pubspec.yaml analysis_options.yaml
 tar -xf "$base/base.tar" -C $base
 Copy-Item -LiteralPath pubspec.lock -Destination $base
-$tests = @('test/transaction/xrp_test.dart', 'test/address/address_test.dart', 'test/wallet/wallet_key_test.dart', 'test/wallet/mnemonic_lifecycle_test.dart', 'test/utils/key_buffer_test.dart', 'test/wallet/fil_private_key_test.dart', 'test/wallet/wallet_address_setting_test.dart')
+$tests = @('test/transaction/xrp_test.dart', 'test/address/address_test.dart', 'test/wallet/wallet_key_test.dart', 'test/wallet/mnemonic_lifecycle_test.dart', 'test/utils/key_buffer_test.dart', 'test/wallet/fil_private_key_test.dart', 'test/wallet/wallet_address_setting_test.dart', 'test/wallet/kas_address_test.dart')
 foreach ($file in $tests + @('test/transaction/data/xrp.json', 'test/transaction/data/xrp_reference.json', 'test/address/data/address.json')) {
   $destination = Join-Path $base $file
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
@@ -234,4 +249,4 @@ try {
 }
 ```
 
-[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 285 项。本次未改历史派生路径、Unicode 规范化、CKB 或 LTC，未做 App 接入和 Android、iOS 业务验收。
+[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 334 项。本次未改历史派生路径、Unicode 规范化、CKB 或 LTC，未做 App 接入和 Android、iOS 业务验收。

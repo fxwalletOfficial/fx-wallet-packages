@@ -9,11 +9,13 @@ class KASChain extends ConfChain {
             mainnet: WalletSetting(
               bip44Path: KAS_PATH,
               prefix: KAS_PREFIX,
+              privateKeyPrefix: KAS_PREFIX,
               addressType: AddressType.KAS,
             ),
             testnet: WalletSetting(
               bip44Path: KAS_PATH,
               prefix: KAS_PREFIX,
+              privateKeyPrefix: KAS_PREFIX,
               addressType: AddressType.KAS,
             ));
 }

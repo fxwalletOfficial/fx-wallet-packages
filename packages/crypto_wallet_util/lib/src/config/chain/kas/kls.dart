@@ -9,11 +9,13 @@ class KLSChain extends ConfChain {
           mainnet: WalletSetting(
             bip44Path: KLS_PATH,
             prefix: KLS_PREFIX,
+            privateKeyPrefix: KLS_PREFIX,
             addressType: AddressType.KAS,
           ),
           testnet: WalletSetting(
             bip44Path: KLS_PATH,
             prefix: KLS_PREFIX,
+            privateKeyPrefix: KLS_PREFIX,
             addressType: AddressType.KAS,
           ),
         );
