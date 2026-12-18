@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:crypto_wallet_util/crypto_utils.dart';
 import 'package:test/test.dart';
 
@@ -32,26 +34,42 @@ void main() {
     }
   });
 
-  test('network settings looked up with mixed-case FIL retain their network without mutation', () {
-    for (final name in ['FIL', 'Fil', 'fIL']) {
-      final config = getChainConfig(name);
-      final mainnet = getPrivateKeyWallet(name, key, walletSetting: config.mainnet) as FileCoin;
-      final testnet = getPrivateKeyWallet(name, key, walletSetting: config.testnet) as FileCoin;
-      expect(mainnet.address, mainnetAddress);
-      expect(testnet.address, testnetAddress);
-      expect(AddressUtils.checkAddressValid(mainnet.address, config.mainnet), isTrue);
-      expect(AddressUtils.checkAddressValid(testnet.address, config.testnet), isTrue);
-      expect(AddressUtils.checkAddressValid(mainnet.address, config.testnet), isFalse);
-      expect(AddressUtils.checkAddressValid(testnet.address, config.mainnet), isFalse);
-      expect(mainnet.setting, same(config.mainnet));
-      expect(testnet.setting, same(config.testnet));
-      expect(config.mainnet.prefix, isEmpty);
-      expect(config.testnet.prefix, isEmpty);
-    }
+  test('direct Filecoin initialization defaults to mainnet and copies the private key', () {
+    final bytes = Uint8List(32)..last = 1;
+    final wallet = FileCoin()..initFromPrivateKey(bytes);
+    bytes.last = 2;
+    expect(wallet.address, mainnetAddress);
+    expect(wallet.mnemonic, isNull);
   });
+
+  for (final name in ['fil', 'fiL', 'fIl', 'fIL', 'Fil', 'FiL', 'FIl', 'FIL']) {
+    for (final testnet in [false, true]) {
+      test('$name ${testnet ? 'testnet' : 'mainnet'} private key import agrees across all three entry points', () {
+        final config = getChainConfig(name);
+        final setting = testnet ? config.testnet : config.mainnet;
+        final otherNetwork = testnet ? config.mainnet : config.testnet;
+        final originalPrefix = setting.prefix;
+        final direct = FileCoin(setting: setting)..initFromPrivateKey(Uint8List(32)..last = 1);
+        final factory = FileCoin.fromPrivateKey(key, setting);
+        final wallet = getPrivateKeyWallet(name, key, walletSetting: setting) as FileCoin;
+
+        for (final imported in [direct, factory, wallet]) {
+          expect(imported.setting, same(setting));
+          expect(imported.publicKey, direct.publicKey);
+          final address = imported.address;
+          expect(address, testnet ? testnetAddress : mainnetAddress);
+          expect(AddressUtils.checkAddressValid(address, setting), isTrue);
+          expect(AddressUtils.checkAddressValid(address, otherNetwork), isFalse);
+        }
+        expect(setting.prefix, originalPrefix);
+      });
+    }
+  }
 
   test('an explicit prefix wins over the network of the fallback configuration', () {
     final setting = getChainConfig('FIL').mainnet..prefix = FILECOIN_PREFIX_TESTNET;
+    final direct = FileCoin(setting: setting)..initFromPrivateKey(Uint8List(32)..last = 1);
+    expect(direct.address, testnetAddress);
     final wallet = getPrivateKeyWallet('FIL', key, walletSetting: setting) as FileCoin;
     expect(wallet.setting, same(setting));
     expect(wallet.address, testnetAddress);
@@ -68,6 +86,11 @@ void main() {
   test('private key import leaves the existing FIL mnemonic derivation unchanged', () async {
     const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
     expect((await getMnemonicWallet('fil', mnemonic)).address, 'f1qode47ievxlxzk6z2viuovedabmn3tq6t57uqhq');
-    expect((await getMnemonicWallet('FIL', mnemonic)).address, 'fq5uckhvekgw2zedr76sckv2mpcer4c5he7bboa');
+    final wallet = await getMnemonicWallet('FIL', mnemonic);
+    const originalAddress = 'fq5uckhvekgw2zedr76sckv2mpcer4c5he7bboa';
+    expect(wallet.address, originalAddress);
+    expect(() => wallet.initFromPrivateKey(Uint8List(32)..last = 1), throwsA(isA<Error>()));
+    expect(wallet.address, originalAddress);
+    expect(wallet.mnemonic, mnemonic);
   });
 }

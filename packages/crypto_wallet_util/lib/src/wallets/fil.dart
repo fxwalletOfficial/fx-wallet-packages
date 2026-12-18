@@ -28,9 +28,15 @@ class FileCoin extends WalletType {
   factory FileCoin.fromPrivateKey(dynamic privateKey,
       [WalletSetting? setting]) {
     final wallet = FileCoin(setting: setting);
-    wallet._importPrefix = setting?.privateKeyPrefix ?? '';
     wallet.initFromPrivateKey(dynamicToUint8List(privateKey));
     return wallet;
+  }
+
+  @override
+  void initFromPrivateKey(Uint8List privateKey) {
+    super.initFromPrivateKey(privateKey);
+    // Only a successful private key import may supply a missing network prefix.
+    _importPrefix = setting?.privateKeyPrefix ?? '';
   }
 
   @override

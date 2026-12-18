@@ -15,9 +15,10 @@
   and the network and checksum of native and delegated EAM Filecoin addresses.
   These four chain names are case-insensitive for address validation.
   Filecoin continues to accept EVM addresses.
-- Filecoin private key imports accept any casing of FIL and default to the
-  mainnet prefix unless a wallet setting is supplied. Mnemonic derivation
-  is unchanged.
+- Filecoin private key imports accept any casing of FIL and default to mainnet.
+  Direct `initFromPrivateKey` calls now use the same network prefix as
+  `FileCoin.fromPrivateKey` and `getPrivateKeyWallet`. Explicit prefixes take
+  precedence. Mnemonic derivation is unchanged.
 
 ## [2.2.0] - 2026-10-21
 ### Changed
