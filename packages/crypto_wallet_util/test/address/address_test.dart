@@ -1,10 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto_wallet_util/src/config/chain/chain_configs.dart';
+import 'package:crypto_wallet_util/crypto_utils.dart';
 import 'package:test/test.dart';
-
-import 'package:crypto_wallet_util/src/utils/utils.dart';
 
 void main() {
   final jsonData = json.decode(File('./test/address/data/address.json')
@@ -32,20 +30,66 @@ void main() {
     }
   });
 
-  test('FIL validates each network prefix and preserves EVM aliases', () {
-    final fil = getChainConfig('fil');
-    const native = '16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua';
-    const delegated = '410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4ua';
-    for (final body in [native, delegated]) {
-      expect(AddressUtils.checkAddressValid('f$body', fil.mainnet), isTrue);
-      expect(AddressUtils.checkAddressValid('t$body', fil.testnet), isTrue);
-      expect(AddressUtils.checkAddressValid('f$body', fil.testnet), isFalse);
-      expect(AddressUtils.checkAddressValid('t$body', fil.mainnet), isFalse);
+  group('case-insensitive address validation', () {
+    for (final name in ['sol', 'trx', 'xrp', 'fil']) {
+      test('$name validates the same samples for uppercase and mixed-case names', () {
+        final data = jsonData['example'].singleWhere((row) => row['name'] == name);
+        for (final spelling in [name.toUpperCase(), '${name[0].toUpperCase()}${name.substring(1)}']) {
+          final config = getChainConfig(spelling);
+          for (final address in data['address']) {
+            expect(AddressUtils.checkAddressValid(address, config.mainnet), isTrue, reason: spelling);
+            if (name != 'fil') expect(AddressUtils.checkAddressValid(address, config.testnet), isTrue, reason: spelling);
+          }
+          for (final address in data['error']) {
+            expect(AddressUtils.checkAddressValid(address, config.mainnet), isFalse, reason: '$spelling: $address');
+            expect(AddressUtils.checkAddressValid(address, config.testnet), isFalse, reason: '$spelling: $address');
+          }
+        }
+      });
     }
-    const evm = '0x23ab32843d51fd619464d5D4216d27F2b37e9110';
-    expect(AddressUtils.checkAddressValid(evm, fil.testnet), isTrue);
-    expect(checkRFC4648Base32('xxf$native', 'f1'), isFalse);
+
+    test('validation preserves fallback derivation settings and unrelated chain handling', () {
+      final fallback = getChainConfig('unknown');
+      for (final name in ['SOL', 'TrX', 'XRP', 'FIL']) {
+        final config = getChainConfig(name);
+        expect(config.name, fallback.name);
+        for (final setting in [config.mainnet, config.testnet]) {
+          expect(setting.bip44Path, "m/44'/0'/0'/0/0");
+          expect(setting.prefix, isEmpty);
+          expect(setting.networkType, isNull);
+          expect(setting.addressType, AddressType.NONE);
+        }
+      }
+      expect(AddressUtils.checkAddressValid('abc', fallback.mainnet), isTrue);
+      expect(AddressUtils.checkAddressValid('abc!', fallback.mainnet), isFalse);
+      expect(getChainConfig('XBT').name, 'btcb2');
+    });
+
+    test('XRP validation leaves the existing mnemonic derivation for each spelling unchanged', () async {
+      const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+      expect((await getMnemonicWallet('XRP', mnemonic)).address, 'rLqBGSKuXnyY7o8jxTnqGCF71XKYYWe2bw');
+      expect((await getMnemonicWallet('xrp', mnemonic)).address, 'rHsMGQEkVNJmpGWs8XUBoTBiAAbwxZN5v3');
+    });
   });
+
+  for (final name in ['fil', 'FiL']) {
+    test('$name validates each network prefix and preserves EVM aliases', () {
+      final fil = getChainConfig(name);
+      const native = '16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua';
+      const delegated = '410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4ua';
+      for (final body in [native, delegated]) {
+        expect(AddressUtils.checkAddressValid('f$body', fil.mainnet), isTrue);
+        expect(AddressUtils.checkAddressValid('t$body', fil.testnet), isTrue);
+        expect(AddressUtils.checkAddressValid('f$body', fil.testnet), isFalse);
+        expect(AddressUtils.checkAddressValid('t$body', fil.mainnet), isFalse);
+        expect(AddressUtils.checkAddressValid('T$body', fil.testnet), isFalse);
+      }
+      const evm = '0x23ab32843d51fd619464d5D4216d27F2b37e9110';
+      expect(AddressUtils.checkAddressValid(evm, fil.mainnet), isTrue);
+      expect(AddressUtils.checkAddressValid(evm, fil.testnet), isTrue);
+      expect(checkRFC4648Base32('xxf$native', 'f1'), isFalse);
+    });
+  }
 
   test('each address matches exactly the expected mainnet formats', () {
     for (final data in jsonData['example']) {

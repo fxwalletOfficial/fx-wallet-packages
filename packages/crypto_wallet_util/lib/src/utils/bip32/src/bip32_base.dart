@@ -52,26 +52,33 @@ const UINT32_MAX = 4294967295; // 2^32 - 1
 
 /// Checks if you are awesome. Spoiler: you are.
 class BIP32 {
-  Uint8List? _d;
+  final Uint8List? _d;
   Uint8List? _Q;
-  Uint8List chainCode;
+  Uint8List _chainCode;
   int depth = 0;
   int index = 0;
   NetworkType network;
   int parentFingerprint = 0x00000000;
-  BIP32(this._d, this._Q, this.chainCode, this.network);
+  BIP32(Uint8List? d, Uint8List? Q, Uint8List chainCode, this.network)
+      : _d = d?.sublist(0),
+        _Q = Q?.sublist(0),
+        _chainCode = Uint8List.fromList(chainCode);
+
+  /// Replace the chain code by assignment. Editing an exported buffer cannot change child keys.
+  Uint8List get chainCode => Uint8List.fromList(_chainCode);
+  set chainCode(Uint8List value) => _chainCode = Uint8List.fromList(value);
 
   Uint8List get publicKey {
     _Q ??= ecc.pointFromScalar(_d!, true)!;
-    return _Q!;
+    return Uint8List.fromList(_Q!);
   }
 
   Uint8List get decompressedPublicKey {
     _Q ??= ecc.pointFromScalar(_d!, false)!;
-    return _Q!;
+    return Uint8List.fromList(_Q!);
   }
 
-  Uint8List? get privateKey => _d;
+  Uint8List? get privateKey => _d?.sublist(0);
   Uint8List get identifier => hash160(publicKey);
   Uint8List get fingerprint => identifier.sublist(0, 4);
 
@@ -107,11 +114,11 @@ class BIP32 {
   }
 
   String toWIF() {
-    if (privateKey == null) {
+    if (_d == null) {
       throw ArgumentError("Missing private key");
     }
     return wif.encode(wif.WIF(
-        version: network.wif, privateKey: privateKey!, compressed: true));
+        version: network.wif, privateKey: _d, compressed: true));
   }
 
   BIP32 derive(int index, [bool compressed = true]) {
@@ -178,7 +185,7 @@ class BIP32 {
   }
 
   sign(Uint8List hash) {
-    return ecc.sign(hash, privateKey!);
+    return ecc.sign(hash, _d!);
   }
 
   verify(Uint8List hash, Uint8List signature) {

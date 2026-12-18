@@ -55,7 +55,8 @@ ConfChain getChainConfig(String name) {
       return chainConfig;
     }
   }
-  return DefaultChain();
+  // Preserve the original fallback for derivation. Only address validation needs the requested name.
+  return DefaultChain(requestedName: name);
 }
 
 /// get chain configuration by bip44Path

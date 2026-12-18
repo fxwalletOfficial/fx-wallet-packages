@@ -11,39 +11,41 @@ import '../../../../forked_lib/bitcoin_flutter/src/models/networks.dart';
 import '../../../../forked_lib/bitcoin_flutter/src/utils/script.dart';
 
 class ECPair {
-  Uint8List? _d;
+  final Uint8List? _d;
   Uint8List? _Q;
   late NetworkType network;
   bool compressed = true;
 
-  ECPair(Uint8List? d, Uint8List? Q, {NetworkType? network, bool? compressed}) {
-    _d = d;
-    _Q = Q;
+  ECPair(Uint8List? d, Uint8List? Q, {NetworkType? network, bool? compressed})
+      : _d = d?.sublist(0),
+        _Q = Q?.sublist(0) {
     this.network = network ?? bitcoin;
     this.compressed = compressed ?? true;
   }
+
   Uint8List? get publicKey {
     _Q ??= ecc.pointFromScalar(_d!, compressed);
-    return _Q;
+    return _Q?.sublist(0);
   }
 
-  Uint8List? get privateKey => _d;
+  Uint8List? get privateKey => _d?.sublist(0);
 
   String toWIF() {
-    if (privateKey == null) throw ArgumentError('Missing private key');
-    return encode(WIF(version: network.wif, privateKey: privateKey!, compressed: compressed));
+    if (_d == null) throw ArgumentError('Missing private key');
+    return encode(WIF(version: network.wif, privateKey: _d, compressed: compressed));
   }
 
   Uint8List sign(Uint8List hash) {
-    return ecc.sign(hash, privateKey!);
+    return ecc.sign(hash, _d!);
   }
 
   ECPair ToTweak() {
-    if (publicKey == null) throw Exception('Public key missed');
+    final pub = publicKey;
+    if (pub == null) throw Exception('Public key missed');
 
-    final key = taggedHash('TapTweak', toXOnly(publicKey!));
-    final hasOddY = publicKey![0] == 3 || (publicKey![0] == 4 && (publicKey![64] & 1) == 1);
-    final private = hasOddY ? _privateNegate() : privateKey;
+    final key = taggedHash('TapTweak', toXOnly(pub));
+    final hasOddY = pub[0] == 3 || (pub[0] == 4 && (pub[64] & 1) == 1);
+    final private = hasOddY ? _privateNegate() : _d;
 
     final sum = bigFromBytes(private!) + bigFromBytes(key);
     final r = sum % secp256k1.n;
@@ -54,9 +56,9 @@ class ECPair {
   }
 
   Uint8List _privateNegate() {
-    if (privateKey == null) throw Exception('Private key missing.');
+    if (_d == null) throw Exception('Private key missing.');
 
-    final bigNumber = -bigFromBytes(privateKey!);
+    final bigNumber = -bigFromBytes(_d);
     final r = bigNumber % secp256k1.n;
     final mod = r >= BigInt.zero ? r : secp256k1.n + r;
 
@@ -68,7 +70,7 @@ class ECPair {
   }
 
   Uint8List signSchnorr({required Uint8List message, String aux = ''}) {
-    final d0 = BigInt.parse(HEX.encode(privateKey!), radix: 16);
+    final d0 = BigInt.parse(HEX.encode(_d!), radix: 16);
     if ((d0 < BigInt.one) || (d0 > (secp256k1.n - BigInt.one))) throw Exception('Private key is invalid.');
 
     final bAux = HEX.decode(aux.padLeft(64, '0'));

@@ -1,14 +1,41 @@
 # #107 第一批 SDK 验收记录
 
-本次只验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版取自 [c86aec0](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/c86aec05c62b2b413ce4b646d7a23864bea3baf6)。两者的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
+本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。另取[本轮修复前的 8fb6d0a](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/8fb6d0acfd8b03bd0e1bd029d52fcd3e10702ded) 对照。三版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
 
 | 同一套测试 | 旧版 | 修复版 |
 | --- | --- | --- |
 | [XRP 交易](transaction/xrp_test.dart) | 10 项失败，均为前导零原始密钥 | 全部通过 |
 | [钱包密钥](wallet/wallet_key_test.dart) | 5 项失败，涉及 XRP、ETH 和私钥导入 | 全部通过 |
 | [助记词生命周期](wallet/mnemonic_lifecycle_test.dart) | 1 项通过，5 项失败 | 6 项全部通过 |
-| [收款地址](address/address_test.dart) | 7 项失败，含网络及匹配集合检查 | 全部通过 |
-| 合计 | 103 通过，27 失败 | 130 通过，0 失败 |
+| [收款地址](address/address_test.dart) | 12 项失败，含链名大小写、网络及匹配集合检查 | 全部通过 |
+| [底层密钥缓冲区](utils/key_buffer_test.dart) | 7 项失败 | 7 项全部通过 |
+| 合计 | 105 通过，39 失败 | 144 通过，0 失败 |
+
+## 本轮补验
+
+同一套 144 项测试在 `8fb6d0a` 上通过 132 项、失败 12 项。本轮新增的 14 项中，2 项派生与配置保护用例在修复前后均通过。其余 5 项地址测试和 7 项缓冲区测试从失败变为通过。
+
+### 链名与收款地址
+
+通过 `AddressUtils.checkAddressValid(address, getChainConfig(name).mainnet)` 和对应的 `testnet` 入口验证。链名取小写、全大写和混合大小写，地址原文保持不变。下表统计全大写链名下主网误放的无效样本。
+
+| 链名 | 无效样本 | 8fb6d0a 误放 | 修复版误放 |
+| --- | ---: | ---: | ---: |
+| SOL | 3 | 3 | 0 |
+| TRX | 3 | 2 | 0 |
+| XRP | 2 | 2 | 0 |
+| FIL | 6 | 6 | 0 |
+| 合计 | 14 | 13 | 0 |
+
+四条链的 8 条主网合法样本均通过。SOL、TRX、XRP 的两种网络配置复用同一组格式检查。FIL 按网络区分 `f1` / `t1` 和 `f410f` / `t410f`，两网均保留合法 EVM 地址。未知链的默认规则和已有 XBT 别名保持原样。
+
+原有大小写回退只增加了地址校验回调，钱包配置的名称、路径、前缀和网络参数保持不变。用公开测试助记词比对四链大小写拼写，派生结果与 `8fb6d0a` 相同。大写 `SOL` 仍抛出 `FormatException`，大写 `TRX`、`XRP`、`FIL` 仍可能得到与小写不同的地址。测试固定了两种 XRP 拼写各自的原地址。调用方不可把收款校验的大小写规则用于钱包恢复。
+
+### ECPair 和 BIP32 缓冲区
+
+- 在缓存公钥后改写导入的私钥，再清空导出的私钥和公钥。修复前私钥随输入改变，修复后公钥与合成标量 1 对应，签名可由原公钥验证。另测自定义随机源、仅公钥导入和非压缩公钥导出。
+- BIP32 的链码在构造、读取和赋值时均复制。修改外部数组或只读钱包导出的数组不会改变子密钥。需要替换链码时使用 `node.chainCode = replacement`，原地修改 `node.chainCode[i]` 只会改变副本。
+- 独立对照使用 Node.js 的 `node:crypto` 和 `@scure/base` 2.5.1。以标量 1 和全零 32 字节链码为输入，分别对索引 7 和 0x80000007 按 BIP32 计算公钥并编码主网扩展公钥。两条结果与测试中的固定值一致。仅公钥节点也能得到相同的非硬化子公钥。
 
 ## XRP 独立向量
 
@@ -82,15 +109,16 @@ Get-FileHash test/transaction/data/xrp_reference.json
 
 ## 复现新旧版对照
 
-在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。
+在已解析依赖的 `packages/crypto_wallet_util` 下执行。使用新的临时目录导出旧版源码，仅复制同一套测试、样本和依赖锁文件，不切换工作分支。将 `$revision` 换为 `8fb6d0a` 可复现本轮修复前的结果。
 
 ```powershell
+$revision = 'b3fa2fbddf32f174786de161108dd49527be7c08'
 $base = ".dart_tool/issue107-base-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $base -ErrorAction Stop | Out-Null
-git -C ../.. archive --format=tar --output="packages/crypto_wallet_util/$base/base.tar" b3fa2fbddf32f174786de161108dd49527be7c08:packages/crypto_wallet_util lib pubspec.yaml analysis_options.yaml
+git -C ../.. archive --format=tar --output="packages/crypto_wallet_util/$base/base.tar" "${revision}:packages/crypto_wallet_util" lib pubspec.yaml analysis_options.yaml
 tar -xf "$base/base.tar" -C $base
 Copy-Item -LiteralPath pubspec.lock -Destination $base
-$tests = @('test/transaction/xrp_test.dart', 'test/address/address_test.dart', 'test/wallet/wallet_key_test.dart', 'test/wallet/mnemonic_lifecycle_test.dart')
+$tests = @('test/transaction/xrp_test.dart', 'test/address/address_test.dart', 'test/wallet/wallet_key_test.dart', 'test/wallet/mnemonic_lifecycle_test.dart', 'test/utils/key_buffer_test.dart')
 foreach ($file in $tests + @('test/transaction/data/xrp.json', 'test/transaction/data/xrp_reference.json', 'test/address/data/address.json')) {
   $destination = Join-Path $base $file
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
@@ -106,4 +134,4 @@ try {
 }
 ```
 
-[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 130 项。历史派生路径、Unicode 迁移、App 接入和 Android、iOS 业务验收不在本次对照范围内。
+[随机数测试](utils/wallet_random_test.dart) 引用了修复版新增的内部函数，单独在修复版执行 `dart test test/utils/wallet_random_test.dart`，不计入上述 144 项。本次未改历史派生路径、Unicode 规范化、CKB 或 LTC，未做 App 接入和 Android、iOS 业务验收。

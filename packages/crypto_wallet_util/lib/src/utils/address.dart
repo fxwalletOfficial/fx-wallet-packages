@@ -52,7 +52,7 @@ class AddressUtils {
           return false;
         }
       case AddressType.NONE:
-        return RegExp(COMMON_REG).hasMatch(address);
+        return conf.addressValidator?.call(address) ?? RegExp(COMMON_REG).hasMatch(address);
     }
   }
 
