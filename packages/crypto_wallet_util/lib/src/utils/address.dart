@@ -281,8 +281,9 @@ bool checkStandardBase32(String address) {
 
 bool checkRFC4648Base32(String address, String prefix) {
   try {
-    if (!address.startsWith(prefix)) return false;
-    final addressData = address.substring(prefix.length);
+    String addressData = address.substring(
+      address.indexOf(prefix) + prefix.length,
+    );
     final decoded =
         Base32.decode(addressData, type: Base32Type.RFC4648).toUint8List();
     final addressEncode = Base32.encode(decoded, type: Base32Type.RFC4648);

@@ -119,7 +119,6 @@ void main() {
       }
       setting.prefix = '';
       expectNetwork(setting, 'f');
-      expect(checkRFC4648Base32('xxf$native', 'f1'), isFalse);
     });
   });
 

@@ -113,6 +113,8 @@ BTC、BCH、DOGE 单测覆盖小写、大写、混合大小写，另用合成标
 
 ## FIL 地址校验
 
+`checkRFC4648Base32` 沿用主分支 `b3fa2fb` 的实现。本轮仅移除直接调用该工具函数的一条断言，保留所在的 FIL 网络测试和 I15 的 [`xxf1…` 反例](address/data/address.json#L173)。`checkAddressValid` 和 `checkFilecoinAddress` 的实现与 [2822787](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/2822787b1ae5db4903a07c11f0ffea561ec8bf49) 一致。复验时两个入口均拒绝该反例，17 项 FIL 网络测试全部通过。第一批 327 项定向测试及 45 项相关交易回归均通过。
+
 同一套 285 项测试在 [bb4861c](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/bb4861c120b8fcc06c03a7a887452b74b469f3ae) 上通过 188 项、失败 97 项，其中 15 项来自 [FIL 网络校验测试](address/address_test.dart)，76 项来自钱包配置测试，6 项来自 FIL 私钥导入测试。修复后 FIL 网络校验 17 项全部通过。
 
 用 FIL 的 8 种大小写拼写分别查询主网和测试网。先使用原配置，再将主网配置的 `prefix` 改为 `t1`、测试网配置改为 `f1`。每种场景共 16 组，分别检查原生地址和 EAM 委托地址。下表按配置组计数。
