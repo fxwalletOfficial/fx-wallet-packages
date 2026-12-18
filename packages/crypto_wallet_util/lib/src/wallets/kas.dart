@@ -18,6 +18,7 @@ final KLS_DECODE = [11, 1, 18, 12, 19, 5, 14, 0];
 class KasCoin extends WalletType {
   WalletSetting? setting;
   String? _initialPrefix;
+  bool _prefixSetBeforeImport = false;
   bool _isPrivateKeyImport = false;
 
   KasCoin({setting}) {
@@ -38,6 +39,7 @@ class KasCoin extends WalletType {
       config.prefix = value ?? '';
     } else {
       _initialPrefix = value;
+      _prefixSetBeforeImport = true;
     }
   }
 
@@ -57,6 +59,8 @@ class KasCoin extends WalletType {
   @override
   void initFromPrivateKey(Uint8List privateKey) {
     super.initFromPrivateKey(privateKey);
+    // Only replay an explicit assignment. Otherwise keep any edits to the supplied setting.
+    if (_prefixSetBeforeImport) setting?.prefix = _initialPrefix ?? '';
     _isPrivateKeyImport = true;
   }
 

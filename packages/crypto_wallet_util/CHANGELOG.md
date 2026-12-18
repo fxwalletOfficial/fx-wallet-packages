@@ -28,6 +28,7 @@
   lookup network. Existing mnemonic lookup and derivation paths are unchanged.
 - Taproot now validates Bitcoin addresses by default and uses the selected
   network for private key imports, including mixed-case Taproot names.
+  Default BTC and Taproot wallets reject Bitcoin Cash CashAddr addresses.
 - BTC, Taproot, BCH, DOGE and Filecoin wallets now use the current settings
   after a private key import. BCH uses the active network's CashAddr prefix
   even when the configured prefix is missing or stale.
@@ -39,8 +40,9 @@
   payload length and Base32 padding in addition to the checksum. Direct
   KasCoin instances use Kaspa validation by default.
 - KAS and KLS private key wallets follow changes to the current settings.
-  Setting the wallet prefix updates those settings. Clearing the override
-  restores the original chain for standard configurations.
+  A prefix set before private key initialization takes effect on successful
+  import. Clearing the override restores the original chain for standard
+  configurations.
 - Clearing a Filecoin prefix override restores the original network for
   private key wallets and both address validators.
 

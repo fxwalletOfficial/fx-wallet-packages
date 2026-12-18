@@ -60,6 +60,9 @@ class AddressUtils {
     return RegExp(ETH_ADDRESS_REG).hasMatch(address);
   }
 
+  // The underlying library's default network also accepts Bitcoin Cash addresses.
+  static final _bitcoinMainnet = BTCChain().mainnet.networkType!;
+
   static bool checkBtcAddress(String address, [NetworkType? networkType]) {
     try {
       final cashAddressPrefix = networkType?.prefix;
@@ -69,7 +72,7 @@ class AddressUtils {
         // network-qualified CashAddr form for BCH.
         return bitcoin.Address.validateCashAddress(address, cashAddressPrefix);
       }
-      bitcoin.Address.addressToOutputScript(address, networkType);
+      bitcoin.Address.addressToOutputScript(address, networkType ?? _bitcoinMainnet);
       return true;
     } catch (error) {
       return false;
