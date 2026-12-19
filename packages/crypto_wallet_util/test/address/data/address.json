@@ -36,22 +36,30 @@
     {
       "name": "doge",
       "address": ["DR75LKecs7pjC944zskRkDUw5dKDoHz6ph"],
-      "error": []
+      "error": ["DR75LKecs7pjC944zskRkDUw5dKDoHz6pi"]
     },
     {
       "name": "ltc",
       "address": ["LeNQNKEzdiLaeWVtJH9CyQpf9HHbDUVbb8"],
-      "error": []
+      "error": ["LeNQNKEzdiLaeWVtJH9CyQpf9HHbDUVbb9"]
     },
     {
       "name": "eth",
       "address": ["0x23ab32843d51fd619464d5D4216d27F2b37e9110"],
-      "error": []
+      "error": ["0x23ab32843d51fd619464d5D4216d27F2b37e911g"]
     },
     {
       "name": "sol",
-      "address": ["DsTf3SBztF1B5gXX5uSYWNsAYzukNbk1Q3TQDYUEPDko"],
-      "error": ["DsTf3SBztF1B5gXX5uSYWNsAYzukNbk1Q3TQDYUEPDk"]
+      "address": [
+        "DsTf3SBztF1B5gXX5uSYWNsAYzukNbk1Q3TQDYUEPDko",
+        "DsTf3SBztF1B5gXX5uSYWNsAYzukNbk1Q3TQDYUEPDk",
+        "11111111111111111111111111111111"
+      ],
+      "error": [
+        "11111111111111111111111111111111111111111111",
+        "DsTf3SBztF1B5gXX5uSYWNsAYzukNbk1Q3TQDYUEPD",
+        "DsTf3SBztF1B5gXX5uSYWNsAYzukNbk1Q3TQDYUEPDk0"
+      ]
     },
     {
       "name": "dot",
@@ -70,7 +78,7 @@
     {
       "name": "xrp",
       "address": ["rQKyeCSpcJDo3xRet49rFzTpAwtzmzTVtt"],
-      "error": ["xQKyeCSpcJDo3xRet49rFzTpAwtzmzT"]
+      "error": ["xQKyeCSpcJDo3xRet49rFzTpAwtzmzT", "rQKyeCSpcJDo3xRet49rFzTpAwtzmzTVtu"]
     },
     {
       "name": "sc",
@@ -132,7 +140,7 @@
     {
       "name": "trx",
       "address": ["TRtDkeVSAdjTRVDi3sVj9MpcXUZFNsTCs5"],
-      "error": ["TRtDkeVSAdjTRVDi3sVj9MpcXUZFNsTC5"]
+      "error": ["TRtDkeVSAdjTRVDi3sVj9MpcXUZFNsTC5", "TRtDkeVSAdjTRVDi3sVj9MpcXUZFNsTCs6", "TRtDkeVSAdjTRVDi3sVj9MpcXUZFNsTCs5!"]
     },
     {
       "name": "near",
@@ -160,7 +168,14 @@
         "f410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4ua",
         "0x23ab32843d51fd619464d5D4216d27F2b37e9110"
       ],
-      "error": ["f16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua0"]
+      "error": [
+        "f16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua0",
+        "xxf16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua",
+        "f16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gub",
+        "f16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6guq",
+        "f410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4uq",
+        "f410fabc"
+      ]
     },
     {
       "name": "aleo",

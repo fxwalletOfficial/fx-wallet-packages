@@ -4,15 +4,14 @@ import 'package:crypto_wallet_util/src/forked_lib/xrpl_dart/xrpl_dart.dart';
 
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
-import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/config/chain/regular/xrp.dart';
 
 /// Create a **xrp** wallet using mnemonic or private key,
 /// with a signature algorithm of [EcdaSignature].
 class XrpCoin extends WalletType {
-  final _default = WalletSetting(bip44Path: XRP_PATH);
   WalletSetting? setting;
   XrpCoin({setting}) {
-    this.setting = setting ?? _default;
+    this.setting = setting ?? XRPChain().mainnet;
   }
 
   static Future<XrpCoin> fromMnemonic(String mnemonic,
@@ -60,9 +59,13 @@ class XrpCoin extends WalletType {
   }
 
   XRPPrivateKey privateKeyToWallet(Uint8List privateKey) {
-    var key = dynamicToString(privateKey);
-    final keyPrefix = key.substring(0, 2);
-    if (keyPrefix != '00') key = '00$key'; // Handle private key
-    return XRPPrivateKey.fromHex(key);
+    // A raw 32-byte scalar can itself start with the 0x00 version byte.
+    if (privateKey.length == 32) {
+      return XRPPrivateKey.fromBytes(privateKey, algorithm: XRPKeyAlgorithm.secp256k1);
+    }
+    if (privateKey.length == 33 && privateKey.first == 0) {
+      return XRPPrivateKey.fromBytes(privateKey);
+    }
+    throw ArgumentError('Expected a 32-byte XRP key or a 33-byte key with a 0x00 prefix');
   }
 }

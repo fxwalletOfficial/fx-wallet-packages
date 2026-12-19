@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:crypto_wallet_util/src/config/chain/btc/doge.dart';
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart' show SIGHASH_ALL;
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show NetworkType;
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'package:crypto_wallet_util/src/utils/bip32/src/utils/ecurve.dart' as ecc;
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/src/utils/script.dart' as bscript;
@@ -13,6 +14,7 @@ import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/src/utils/scri
 class DogeCoin extends WalletType {
   final _defaultWalletSetting = DOGEChain().mainnet;
   late WalletSetting setting;
+  bool _isPrivateKeyImport = false;
   DogeCoin({setting}) {
     this.setting = setting ?? _defaultWalletSetting;
   }
@@ -30,6 +32,12 @@ class DogeCoin extends WalletType {
   }
 
   @override
+  void initFromPrivateKey(Uint8List privateKey) {
+    super.initFromPrivateKey(privateKey);
+    _isPrivateKeyImport = true;
+  }
+
+  @override
   Future<Uint8List> mnemonicToPrivateKey(String mnemonic) async {
     return HDWallet.bip32DerivePath(mnemonic, setting.bip44Path);
   }
@@ -39,11 +47,14 @@ class DogeCoin extends WalletType {
     return EcdaSignature.privateKeyToPublicKey(privateKey);
   }
 
+  /// Address generation and GSPL signing must use the same network.
+  NetworkType get effectiveNetwork => (setting.networkType ?? (_isPrivateKeyImport ? setting.privateKeyNetwork : null))!;
+
   @override
   String publicKeyToAddress(Uint8List publicKey) {
     final addressBytes = sha160fromByte(publicKey);
     Uint8List versionedHash = Uint8List(21);
-    versionedHash[0] = setting.networkType!.pubKeyHash;
+    versionedHash[0] = effectiveNetwork.pubKeyHash;
     versionedHash.setRange(1, 21, addressBytes);
     return getBase58Address(versionedHash);
   }

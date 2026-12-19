@@ -1,17 +1,71 @@
 import 'package:crypto_wallet_util/crypto_utils.dart';
 
-/// Provide default chain setting, address type is [AddressType.NONE], bip44 path is [BTC_PATH].  
-/// Testnet and mainnet share the same setting.
+/// Keep the fallback derivation settings even when the address validator recognizes the chain.
 class DefaultChain extends ConfChain {
-  DefaultChain()
+  DefaultChain({String? requestedName})
       : super(
-            name: 'default',
-            mainnet: WalletSetting(
-              bip44Path: BTC_PATH,
-              addressType: AddressType.NONE,
-            ),
-            testnet: WalletSetting(
-              bip44Path: BTC_PATH,
-              addressType: AddressType.NONE,
-            ));
+          name: 'default',
+          mainnet: _setting(requestedName, testnet: false),
+          testnet: _setting(requestedName, testnet: true),
+        );
+
+  static WalletSetting _setting(String? requestedName, {required bool testnet}) {
+    final name = requestedName?.toLowerCase();
+    // Do not populate networkType or change the path used by existing mnemonic wallets.
+    final bitcoinChain = switch (name) {
+      'btc' || 'taproot' => BTCChain(),
+      'bch' => BCHChain(),
+      'doge' => DOGEChain(),
+      _ => null,
+    };
+    if (bitcoinChain != null) {
+      final network = (testnet ? bitcoinChain.testnet : bitcoinChain.mainnet).networkType!;
+      late final WalletSetting setting;
+      setting = WalletSetting(
+        bip44Path: BTC_PATH,
+        privateKeyNetwork: network,
+        addressValidator: (address) => AddressUtils.checkBtcAddress(address, setting.networkType ?? network),
+      );
+      return setting;
+    }
+
+    if (name == 'kas' || name == 'kls') {
+      // Short names historically have an empty prefix and BTC_PATH for mnemonic derivation.
+      final prefix = name == 'kas' ? KAS_PREFIX : KLS_PREFIX;
+      late final WalletSetting setting;
+      setting = WalletSetting(
+        bip44Path: BTC_PATH,
+        privateKeyPrefix: prefix,
+        addressValidator: (address) => AddressUtils.checkKasAddress(address, setting.prefix.isEmpty ? prefix : setting.prefix),
+      );
+      return setting;
+    }
+
+    final isFilecoin = name == 'fil';
+    final filPrefix = testnet ? FILECOIN_PREFIX_TESTNET : FILECOIN_PREFIX_MAINNET;
+    // Filecoin validation must see any explicit prefix set after lookup.
+    late final WalletSetting setting;
+    setting = WalletSetting(
+      bip44Path: BTC_PATH,
+      addressType: AddressType.NONE,
+      privateKeyPrefix: isFilecoin ? filPrefix : null,
+      addressValidator: isFilecoin
+          ? (address) => AddressUtils.checkFilecoinAddress(address, setting)
+          : _addressValidator(name, testnet: testnet),
+    );
+    return setting;
+  }
+
+  static bool Function(String)? _addressValidator(String? name, {required bool testnet}) {
+    if (!const {'sol', 'trx', 'xrp'}.contains(name)) return null;
+
+    return (address) {
+      for (final chain in chainConfigs) {
+        if (chain.name == name) {
+          return AddressUtils.checkAddressValid(address, testnet ? chain.testnet : chain.mainnet);
+        }
+      }
+      return false;
+    };
+  }
 }

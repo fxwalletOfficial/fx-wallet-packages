@@ -5,7 +5,7 @@ import 'package:crypto_wallet_util/crypto_utils.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart'
     as bitcoin;
-import 'package:crypto_wallet_util/src/forked_lib/psbt/transaction/partially_signed_bitcoin_transaction.dart';
+import 'package:crypto_wallet_util/src/forked_lib/psbt/transaction/partially_signed_bitcoin_transaction.dart' hide WalletType;
 import 'package:test/test.dart';
 
 PSBT _buildBchPsbtFixture({
@@ -90,8 +90,8 @@ void main() async {
   });
 
   group('BCH GSPL Transaction Tests', () {
-    test('bch gspl transaction signing', () async {
-      final txData = GsplTxData(
+    GsplTxData buildTxData() {
+      return GsplTxData(
         inputs: [
           GsplItem(
             path: "m/44'/145'/0'/0/0",
@@ -104,6 +104,41 @@ void main() async {
         change: null,
         dataType: BtcSignDataType.TRANSACTION,
       );
+    }
+
+    // Base58Check of the two fixture output hashes with version 0x6f or 0x00, computed independently.
+    const testnetOutputs = ['mqDTfkRDbpFstJGKYZwVVtMfWthBZTU6Ng', 'mvY5xWbdhYsZye14dTFifVuunRKTDhH92H'];
+    const mainnetOutputs = ['1AhWNhLEnnpd7Bnhpzy7fy9Leu6UcG6LcY', '1G28fTWetXSKCXXSutHLqahavRikJRsoT2'];
+
+    void checkSigning(WalletType wallet, String prefix, List<String> outputs) {
+      expect(wallet.address, startsWith(prefix));
+      final txData = buildTxData();
+      final signer = GsplTxSigner(wallet, txData);
+      expect((txData.toJson()['payments'] as List).map((p) => p['address']), outputs);
+      final signed = signer.sign();
+      expect(signed.inputs.single.address, wallet.address);
+      expect(signer.verify(), isTrue);
+    }
+
+    test('BCH private key fallback signs and decodes testnet outputs', () {
+      final setting = getChainConfig('BCH').testnet;
+      final wallet = getPrivateKeyWallet('BCH', '1'.padLeft(64, '0'), walletSetting: setting);
+      checkSigning(wallet, 'bchtest:', testnetOutputs);
+      expect(setting.networkType, isNull);
+    });
+
+    test('BCH private key fallback follows a mainnet override and its removal', () {
+      final setting = getChainConfig('BcH').testnet;
+      final wallet = getPrivateKeyWallet('BcH', '1'.padLeft(64, '0'), walletSetting: setting);
+      setting.networkType = BCHChain().mainnet.networkType;
+      checkSigning(wallet, 'bitcoincash:', mainnetOutputs);
+      setting.networkType = null;
+      checkSigning(wallet, 'bchtest:', testnetOutputs);
+      expect(setting.networkType, isNull);
+    });
+
+    test('bch gspl transaction signing', () async {
+      final txData = buildTxData();
 
       final signer = GsplTxSigner(bchWallet, txData);
       final signedTxData = signer.sign();

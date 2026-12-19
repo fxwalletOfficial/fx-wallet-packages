@@ -37,7 +37,7 @@ class AddressUtils {
       case AddressType.BASE58:
         return checkBase58Address(address, conf.regExp);
       case AddressType.KAS:
-        return checkKasAddress(address, conf.prefix);
+        return checkKasAddress(address, conf.prefix.isEmpty ? conf.privateKeyPrefix ?? '' : conf.prefix);
       case AddressType.FIL:
         return checkFilecoinAddress(address, conf);
       case AddressType.TON:
@@ -45,15 +45,23 @@ class AddressUtils {
       case AddressType.ALGO:
         return checkAlgoAddress(address, conf);
       case AddressType.REGULAR:
-        return RegExp(conf.regExp).hasMatch(address);
+        if (!RegExp(conf.regExp).hasMatch(address)) return false;
+        try {
+          return conf.addressValidator?.call(address) ?? true;
+        } catch (_) {
+          return false;
+        }
       case AddressType.NONE:
-        return RegExp(COMMON_REG).hasMatch(address);
+        return conf.addressValidator?.call(address) ?? RegExp(COMMON_REG).hasMatch(address);
     }
   }
 
   static bool checkEthAddress(String address) {
     return RegExp(ETH_ADDRESS_REG).hasMatch(address);
   }
+
+  // The underlying library's default network also accepts Bitcoin Cash addresses.
+  static final _bitcoinMainnet = BTCChain().mainnet.networkType!;
 
   static bool checkBtcAddress(String address, [NetworkType? networkType]) {
     try {
@@ -64,7 +72,7 @@ class AddressUtils {
         // network-qualified CashAddr form for BCH.
         return bitcoin.Address.validateCashAddress(address, cashAddressPrefix);
       }
-      bitcoin.Address.addressToOutputScript(address, networkType);
+      bitcoin.Address.addressToOutputScript(address, networkType ?? _bitcoinMainnet);
       return true;
     } catch (error) {
       return false;
@@ -139,12 +147,40 @@ class AddressUtils {
     }
   }
 
-  static bool checkFilecoinAddress(String address, conf) {
-    if (address.startsWith('f410'))
-      return RegExp(conf.regExp).hasMatch(address);
-    if (address.startsWith('0x'))
-      return RegExp(ETH_ADDRESS_REG).hasMatch(address);
-    return checkRFC4648Base32(address, conf.prefix);
+  // Keep the original callback signature for callers using bool Function(String, dynamic).
+  static bool checkFilecoinAddress(String address, dynamic conf) {
+    if (address.startsWith('0x')) return checkEthAddress(address);
+    final String? prefix;
+    if (conf is WalletSetting) {
+      prefix = conf.prefix.isEmpty ? conf.privateKeyPrefix : conf.prefix;
+    } else {
+      // Legacy configs supply the network prefix. Always use the SDK's address rules.
+      try {
+        prefix = conf?.prefix as String?;
+      } catch (_) {
+        return false;
+      }
+    }
+    final pattern = switch (prefix) {
+      FILECOIN_PREFIX_MAINNET => FILECOIN_MAINNET_REG,
+      FILECOIN_PREFIX_TESTNET => FILECOIN_TESTNET_REG,
+      _ => null,
+    };
+    if (pattern == null || !RegExp(pattern).hasMatch(address)) return false;
+
+    // Both secp256k1 and EAM addresses encode 20 payload bytes and a 4-byte checksum.
+    final delegated = address[1] == '4';
+    final body = address.substring(delegated ? 5 : 2);
+    try {
+      final decoded = Base32.decode(body, type: Base32Type.RFC4648);
+      if (decoded.length != 24) return false;
+      final payload = decoded.sublist(0, 20);
+      final protocol = delegated ? [4, 10] : [1];
+      final checksum = Blake2b.getBlake2bHash(Uint8List.fromList([...protocol, ...payload]), size: 4);
+      return Base32.encode([...payload, ...checksum], type: Base32Type.RFC4648) == body;
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool checkTonAddress(addressString) {

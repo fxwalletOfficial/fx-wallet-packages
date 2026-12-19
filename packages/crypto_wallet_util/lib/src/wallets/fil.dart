@@ -4,17 +4,17 @@ import 'package:secp256k1_ecdsa/secp256k1.dart';
 
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/base32/fil.dart';
 import 'package:crypto_wallet_util/src/config/constants/constants.dart';
 
 /// Create a **filecoin** wallet using mnemonic or private key,
 /// with a signature algorithm of [secp256k1].
 class FileCoin extends WalletType {
-  final _default =
-      WalletSetting(bip44Path: FILECOIN_PATH, prefix: FILECOIN_PREFIX_MAINNET);
   WalletSetting? setting;
+  bool _isPrivateKeyImport = false;
 
   FileCoin({setting}) {
-    this.setting = setting ?? _default;
+    this.setting = setting ?? FILChain().mainnet;
   }
 
   static Future<FileCoin> fromMnemonic(String mnemonic,
@@ -29,6 +29,13 @@ class FileCoin extends WalletType {
     final wallet = FileCoin(setting: setting);
     wallet.initFromPrivateKey(dynamicToUint8List(privateKey));
     return wallet;
+  }
+
+  @override
+  void initFromPrivateKey(Uint8List privateKey) {
+    super.initFromPrivateKey(privateKey);
+    // Only a successful private key import may supply a missing network prefix.
+    _isPrivateKeyImport = true;
   }
 
   @override
@@ -50,7 +57,9 @@ class FileCoin extends WalletType {
         Blake2b.getBlake2bHash(Uint8List.fromList([1, ...payload]), size: 4);
     final address = Base32.encode(Uint8List.fromList([...payload, ...checkSum]),
         type: Base32Type.RFC4648);
-    return setting!.prefix + address;
+    final config = setting!;
+    final prefix = config.prefix.isEmpty && _isPrivateKeyImport ? config.privateKeyPrefix ?? '' : config.prefix;
+    return prefix + address;
   }
 
   /// get F410 address from evm address, default filecoin mainnet prefix [FILECOIN_PREFIX_EVM].

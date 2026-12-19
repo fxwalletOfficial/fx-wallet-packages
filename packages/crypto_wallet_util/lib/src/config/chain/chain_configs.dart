@@ -55,7 +55,8 @@ ConfChain getChainConfig(String name) {
       return chainConfig;
     }
   }
-  return DefaultChain();
+  // Preserve the original derivation fallback while retaining the name for validation and FIL private key imports.
+  return DefaultChain(requestedName: name);
 }
 
 /// get chain configuration by bip44Path

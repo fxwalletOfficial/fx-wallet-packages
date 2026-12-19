@@ -3,16 +3,15 @@ import 'dart:typed_data';
 import 'package:bs58check/bs58check.dart';
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
-import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/config/chain/regular/sol/sol.dart';
 
 /// Create a **sol** wallet using mnemonic or private key,
 /// with a signature algorithm of [ED25519].
 class SolCoin extends WalletType {
-  final _default = WalletSetting(bip44Path: SOL_PATH);
   WalletSetting? setting;
 
   SolCoin({setting}) {
-    this.setting = setting ?? _default;
+    this.setting = setting ?? SOLChain().mainnet;
   }
 
   static Future<SolCoin> fromMnemonic(String mnemonic,

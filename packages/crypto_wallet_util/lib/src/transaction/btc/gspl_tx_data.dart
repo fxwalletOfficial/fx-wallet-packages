@@ -17,7 +17,7 @@ class GsplTxData extends TxData {
   final BtcSignDataType dataType;
 
   /// The wallet's actually-selected NetworkType (mainnet or testnet), set by
-  /// [GsplTxSigner] from `wallet.setting.networkType`. Mainnet and testnet
+  /// [GsplTxSigner] from the network used for the wallet address. Mainnet and testnet
   /// share the same BIP44 coin-type segment for these chains, so it cannot
   /// be recovered from an input's `path` alone; when unset, [_networkType]
   /// falls back to a mainnet-only heuristic for backward compatibility.

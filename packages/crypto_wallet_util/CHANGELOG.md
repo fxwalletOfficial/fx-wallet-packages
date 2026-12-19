@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+### Fixed
+
+- XRP accepts raw private keys with leading zeros. ETH derives addresses from the supplied public key.
+- Wallets copy key buffers on import and export. Random bytes cover all 256 values. BIP39 validates entropy size in release builds.
+- Address validation checks the decoded length of SOL addresses and the checksums of TRX, XRP and FIL addresses.
+- Private key imports and address checks honor FIL and Bitcoin-family network settings and resolve KAS and KLS aliases.
+
 ## [2.2.0] - 2026-10-21
 ### Changed
 
