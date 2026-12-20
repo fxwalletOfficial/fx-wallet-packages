@@ -15,6 +15,7 @@ import '../model/transfer_info.dart';
 import '../transaction/script_public_key.dart';
 import 'package:hex/hex.dart';
 
+import '../transaction/script.dart' show BufferReader;
 import '../transaction/transaction.dart';
 import '../transaction/transaction_output.dart';
 import '../utils/address_type.dart';
@@ -235,7 +236,7 @@ class PSBT {
     for (int i = 0; i < psbtMap["inputs"].length; i++) {
       Transaction? prevTx;
       if (psbtMap["inputs"][i].containsKey("00")) {
-        prevTx = Transaction.parse(psbtMap["inputs"][i]["00"]);
+        prevTx = Transaction.parse(psbtMap["inputs"][i]["00"], spentOutputIndex: unsignedTransaction!.inputs[i].index);
       }
       TransactionOutput? witnessUtxo;
       String? taprootKeySpendSignature;
@@ -320,7 +321,7 @@ class PSBT {
     }
   }
 
-  /// Generate the PSBT to base64 string.
+  /// Serialize a PSBT v0 as hex, with one terminator per map.
   String serialize() {
     List<int> psbtBytes = [0x70, 0x73, 0x62, 0x74, 0xff];
     //Global
@@ -331,15 +332,12 @@ class PSBT {
       psbtBytes.addAll(_serializeKeyMap(inputList[i]));
       psbtBytes.add(0x00);
     }
-    //psbtBytes.add(0x00);
     List<dynamic> outputList = psbtMap["outputs"];
     for (int i = 0; i < outputList.length; i++) {
       psbtBytes.addAll(_serializeKeyMap(outputList[i]));
       psbtBytes.add(0x00);
     }
 
-    psbtBytes.add(0x00);
-    // return base64Encode(psbtBytes);
     return HEX.encode(psbtBytes);
   }
 
@@ -380,40 +378,46 @@ class PSBT {
   }
 
   static Uint8List psbtToBytes(String psbtBase64) {
-    Uint8List psbtBytes;
-    if (psbtBase64.contains("=") || psbtBase64.contains("/")) {
-      psbtBytes = base64Decode(psbtBase64);
-    } else {
-      psbtBytes = Uint8List.fromList(HEX.decode(psbtBase64));
-    }
-    final version = psbtBytes.sublist(0, 5);
-    if (version[0] != 0x70 ||
-        version[1] != 0x73 ||
-        version[2] != 0x62 ||
-        version[3] != 0x74 ||
-        version[4] != 0xff) {
-      throw Exception('Invalid PSBT');
-    }
-    return psbtBytes;
+    // The first six Base64 characters are fixed by the PSBT magic.
+    // Keep the existing hex decoder's support for spaces and mixed case.
+    final bytes = psbtBase64.startsWith('cHNidP')
+        ? base64Decode(base64.normalize(psbtBase64))
+        : Uint8List.fromList(HEX.decode(psbtBase64));
+    _checkMagic(bytes);
+    return bytes;
   }
 
-  static Map<String, String> psbtToGlobalMap(Uint8List psbtBytes, int offset) {
-    Map<String, String> globalMap = {};
-    while (true) {
-      int keyLen = Varints.read(psbtBytes, offset);
-      offset += _getOffset(psbtBytes[offset]);
-      if (keyLen == 0) {
-        break;
-      }
-      Uint8List key = psbtBytes.sublist(offset, offset + keyLen);
-      offset += keyLen;
-      int valueLen = Varints.read(psbtBytes, offset);
-      offset += _getOffset(psbtBytes[offset]);
-      Uint8List value = psbtBytes.sublist(offset, offset + valueLen);
-      offset += valueLen;
-      globalMap[Converter.bytesToHex(key)] = Converter.bytesToHex(value);
+  static void _checkMagic(Uint8List bytes) {
+    if (bytes.length < 5 || bytes[0] != 0x70 || bytes[1] != 0x73 || bytes[2] != 0x62 || bytes[3] != 0x74 || bytes[4] != 0xff) {
+      throw const FormatException('Invalid PSBT magic');
     }
-    return globalMap;
+  }
+
+  static Map<String, String> psbtToGlobalMap(Uint8List psbtBytes, int offset) => _readMap(BufferReader(psbtBytes, offset));
+
+  static Map<String, String> _readMap(BufferReader reader) {
+    final map = <String, String>{};
+    while (true) {
+      final key = reader.readVarSlice();
+      if (key.isEmpty) return map;
+      final keyHex = HEX.encode(key);
+      map[keyHex] = HEX.encode(reader.readVarSlice());
+    }
+  }
+
+  static Map<String, dynamic> _readMaps(Uint8List bytes) {
+    final reader = BufferReader(bytes, 5);
+    final global = _readMap(reader);
+    final unsigned = global['00'];
+    if (unsigned == null) throw const FormatException('Missing PSBT unsigned transaction');
+    final tx = Transaction.parsePsbtTransaction(unsigned);
+    final inputs = [for (final _ in tx.inputs) _readMap(reader)];
+    final outputs = [for (final _ in tx.outputs) _readMap(reader)];
+    // crypto_wallet_util 2.2.0 appended one extra zero after the last output.
+    if (reader.offset != bytes.length && !(reader.offset == bytes.length - 1 && bytes.last == 0)) {
+      throw const FormatException('Unexpected trailing PSBT data');
+    }
+    return {'global': global, 'inputs': inputs, 'outputs': outputs};
   }
 
   factory PSBT.fromTransferPsbt(BtcTransferInfo btcInfo,
@@ -424,53 +428,11 @@ class PSBT {
     final hdWallet = bitcoin.HDWallet.fromBase58(xpubkey, network: network);
     final Origin btcTxData = btcInfo.origin;
 
-    int offset = 0;
-    Uint8List psbtBytes = psbtToBytes(btcTxData.hex);
-    offset += 5;
-
-    Map<String, dynamic> psbtData = {"global": {}, "inputs": [], "outputs": []};
-
-    // Global
-    Map<String, String> globalMap = {};
-    while (true) {
-      int keyLen = Varints.read(psbtBytes, offset);
-      offset += _getOffset(psbtBytes[offset]);
-      if (keyLen == 0) {
-        break;
-      }
-      Uint8List key = psbtBytes.sublist(offset, offset + keyLen);
-      offset += keyLen;
-      int valueLen = Varints.read(psbtBytes, offset);
-      offset += _getOffset(psbtBytes[offset]);
-      Uint8List value = psbtBytes.sublist(offset, offset + valueLen);
-      offset += valueLen;
-      globalMap[Converter.bytesToHex(key)] = Converter.bytesToHex(value);
-    }
-    psbtData["global"] = globalMap;
-    // Inputs
-
-    if (psbtData["global"]["00"] == null) {
-      throw Exception('Invalid PSBT');
-    }
-    Transaction globalTx =
-        Transaction.parsePsbtTransaction(psbtData["global"]["00"]);
-
-    for (int i = 0; i < globalTx.inputs.length; i++) {
-      Map<String, String> inputData = {};
-      while (true) {
-        int keyLen = Varints.read(psbtBytes, offset);
-        offset += _getOffset(psbtBytes[offset]);
-        if (keyLen == 0) {
-          break;
-        }
-        Uint8List key = psbtBytes.sublist(offset, offset + keyLen);
-        offset += keyLen;
-        int valueLen = Varints.read(psbtBytes, offset);
-        offset += _getOffset(psbtBytes[offset]);
-        Uint8List value = psbtBytes.sublist(offset, offset + valueLen);
-        offset += valueLen;
-        inputData[Converter.bytesToHex(key)] = Converter.bytesToHex(value);
-      }
+    final psbtData = _readMaps(psbtToBytes(btcTxData.hex));
+    final inputs = psbtData['inputs'] as List<Map<String, String>>;
+    final outputMaps = psbtData['outputs'] as List<Map<String, String>>;
+    for (int i = 0; i < inputs.length; i++) {
+      final inputData = inputs[i];
       //derivation path
       String bip32DerivationKeyType =
           getKeyType(inputKeyType, 'BIP32_DERIVATION');
@@ -496,7 +458,6 @@ class PSBT {
               '00${Converter.bytesToHex(fingerPrint)}${Converter.bytesToHex(_serializeDerivationPath(derivationPath))}';
         }
       }
-      psbtData["inputs"].add(inputData);
     }
 
     // Change
@@ -530,24 +491,8 @@ class PSBT {
     }
 
     // Outputs
-    for (int i = 0; i < globalTx.outputs.length; i++) {
-      Map<String, String> outputData = {};
-      while (true) {
-        int keyLen = Varints.read(psbtBytes, offset);
-        offset += _getOffset(psbtBytes[offset]);
-        if (keyLen == 0) {
-          break;
-        }
-        Uint8List key = psbtBytes.sublist(offset, offset + keyLen);
-        offset += keyLen;
-        int valueLen = Varints.read(psbtBytes, offset);
-
-        offset += _getOffset(psbtBytes[offset]);
-        Uint8List value = psbtBytes.sublist(offset, offset + valueLen);
-
-        offset += valueLen;
-        outputData[Converter.bytesToHex(key)] = Converter.bytesToHex(value);
-      }
+    for (int i = 0; i < outputMaps.length; i++) {
+      final outputData = outputMaps[i];
       if (i == changeIndex) {
         String bip32DerivationKeyType =
             getKeyType(outputKeyType, 'BIP32_DERIVATION');
@@ -562,89 +507,17 @@ class PSBT {
             Converter.bytesToHex(fingerPrint) +
                 Converter.bytesToHex(_serializeDerivationPath(derivationPath));
       }
-      psbtData["outputs"].add(outputData);
     }
 
     return PSBT(psbtData);
   }
 
-  /// Parse a PSBT from a base64 string.
-  factory PSBT.parse(String psbtBase64) {
-    int offset = 0;
-    Uint8List psbtBytes = psbtToBytes(psbtBase64);
-    offset += 5;
+  /// Parse PSBT v0 in hex or Base64 form.
+  factory PSBT.parse(String psbtBase64) => PSBT(_readMaps(psbtToBytes(psbtBase64)));
 
-    Map<String, dynamic> psbtData = {"global": {}, "inputs": [], "outputs": []};
-
-    // Global
-    Map<String, String> globalMap = {};
-
-    while (true) {
-      int keyLen = Varints.read(psbtBytes, offset);
-
-      offset += _getOffset(psbtBytes[offset]);
-      if (keyLen == 0) {
-        break;
-      }
-
-      Uint8List key = psbtBytes.sublist(offset, offset + keyLen);
-      offset += keyLen;
-      int valueLen = Varints.read(psbtBytes, offset);
-
-      offset += _getOffset(psbtBytes[offset]);
-      Uint8List value = psbtBytes.sublist(offset, offset + valueLen);
-
-      offset += valueLen;
-      globalMap[Converter.bytesToHex(key)] = Converter.bytesToHex(value);
-    }
-    psbtData["global"] = globalMap;
-    // Inputs
-    if (psbtData["global"]["00"] == null) {
-      throw Exception('Invalid PSBT');
-    }
-    Transaction globalTx =
-        Transaction.parsePsbtTransaction(psbtData["global"]["00"]);
-
-    for (int i = 0; i < globalTx.inputs.length; i++) {
-      Map<String, String> inputData = {};
-      while (true) {
-        int keyLen = Varints.read(psbtBytes, offset);
-        offset += _getOffset(psbtBytes[offset]);
-        if (keyLen == 0) {
-          break;
-        }
-        Uint8List key = psbtBytes.sublist(offset, offset + keyLen);
-        offset += keyLen;
-        int valueLen = Varints.read(psbtBytes, offset);
-        offset += _getOffset(psbtBytes[offset]);
-        Uint8List value = psbtBytes.sublist(offset, offset + valueLen);
-        offset += valueLen;
-        inputData[Converter.bytesToHex(key)] = Converter.bytesToHex(value);
-      }
-      psbtData["inputs"].add(inputData);
-    }
-
-    // Outputs
-    for (int i = 0; i < globalTx.outputs.length; i++) {
-      Map<String, String> outputData = {};
-      while (true) {
-        int keyLen = Varints.read(psbtBytes, offset);
-        offset += _getOffset(psbtBytes[offset]);
-        if (keyLen == 0) {
-          break;
-        }
-        Uint8List key = psbtBytes.sublist(offset, offset + keyLen);
-        offset += keyLen;
-        int valueLen = Varints.read(psbtBytes, offset);
-        offset += _getOffset(psbtBytes[offset]);
-        Uint8List value = psbtBytes.sublist(offset, offset + valueLen);
-        offset += valueLen;
-        outputData[Converter.bytesToHex(key)] = Converter.bytesToHex(value);
-      }
-      psbtData["outputs"].add(outputData);
-    }
-
-    return PSBT(psbtData);
+  factory PSBT.fromBytes(Uint8List bytes) {
+    _checkMagic(bytes);
+    return PSBT(_readMaps(bytes));
   }
 
   /// @nodoc
@@ -669,17 +542,6 @@ class PSBT {
   @override
   String toString() {
     return jsonEncode(psbtMap);
-  }
-
-  static int _getOffset(int prefix) {
-    if (prefix == 0xfd) {
-      return 3;
-    } else if (prefix == 0xfe) {
-      return 5;
-    } else if (prefix == 0xff) {
-      return 9;
-    }
-    return 1;
   }
 
   /// @nodoc
@@ -807,16 +669,25 @@ class PSBT {
             inputs[i].taprootKeySpendSignature!, inputs[i].taprootInternalKey!);
       }
 
+      final isP2wpkh = addressType == BtcAddressType.p2wpkh;
+      final parent = inputs[i].previousTransaction;
+      final witness = inputs[i].witnessUtxo;
       final String utxo;
-      if (inputs[i].witnessUtxo != null) {
-        utxo = inputs[i].witnessUtxo!.serialize();
-      } else if (inputs[i].previousTransaction != null) {
-        final outputIndex = unsignedTransaction!.inputs[i].index;
-        final previousOutputs = inputs[i].previousTransaction!.outputs;
-        if (outputIndex >= previousOutputs.length) {
+      if (parent != null && (isP2wpkh || witness == null)) {
+        final outpoint = unsignedTransaction!.inputs[i];
+        if (isP2wpkh && parent.transactionHash != outpoint.transactionHash) {
+          throw FormatException('Incorrect previous transaction for input $i');
+        }
+        if (outpoint.index >= parent.outputs.length) {
           throw Exception('Invalid previous output index');
         }
-        utxo = previousOutputs[outputIndex].serialize();
+        utxo = parent.outputs[outpoint.index].serialize();
+        // When both UTXOs are supplied, the amount and locking script must agree.
+        if (witness != null && witness.serialize() != utxo) {
+          throw FormatException('Conflicting witness UTXO for input $i');
+        }
+      } else if (witness != null) {
+        utxo = witness.serialize();
       } else {
         throw Exception('Missing UTXO information');
       }

@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:hex/hex.dart';
 import 'package:test/test.dart';
 
 import 'package:bs58check/bs58check.dart';
 import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/forked_lib.dart' show PSBT;
 import 'package:crypto_wallet_util/src/forked_lib/psbt/transaction/script_public_key.dart'
     as psbt;
 import 'package:crypto_wallet_util/src/forked_lib/psbt/utils/converter.dart';
@@ -20,7 +22,15 @@ void main() async {
         final BtcTransferInfo tx = BtcTransferInfo.fromJson(txData);
         final psbt = PSBTSigner.serializeTxToPsbtData(tx);
 
-        expect(psbt, transactionJson["psbt"]);
+        // Keep the original SDK fixture as evidence of its extra zero.
+        final legacy = transactionJson['psbt'] as String;
+        expect('${psbt}00', legacy);
+        expect(PSBT.parse(legacy).serialize(), psbt);
+        final framed = Uint8List.fromList([0xab, ...HEX.decode(psbt), 0xcd]);
+        final view = Uint8List.sublistView(framed, 1, framed.length - 1);
+        expect(PSBT.fromBytes(view).serialize(), psbt);
+        expect(PSBT.fromBytes(Uint8List.fromList(view)).serialize(), psbt);
+        expect(framed, [0xab, ...HEX.decode(psbt), 0xcd]);
 
         final psbtSinger = PSBTSigner(transactionJson["hd_signature"], tx);
         String signature = psbtSinger.sign();

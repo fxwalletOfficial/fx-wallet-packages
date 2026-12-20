@@ -73,23 +73,19 @@ class TransactionInput {
     Uint8List bytes = Converter.hexToBytes(input);
     var txHash = bytes.sublist(0, 32);
     var index = bytes.sublist(32, 36);
-    var scriptSize = 0;
+    final reader = BufferReader(bytes, 36);
+    final rawScript = reader.readVarSlice();
     ScriptSignature script;
-    int? scriptLength;
-    if (bytes[36] == 0x00 && bytes[37] != 0x14) {
+    if (rawScript.isEmpty) {
       script = ScriptSignature.empty();
     } else {
-      var scriptSig = bytes.sublist(36);
       try {
-        script = ScriptSignature.parse(Converter.bytesToHex(scriptSig));
-      } catch (e) {
-        final bufferReader = BufferReader(scriptSig);
-        script = ScriptSignature.fromScriptByte(bufferReader.readVarSlice());
-        scriptLength = bufferReader.offset;
+        script = ScriptSignature.parse(Converter.bytesToHex(Uint8List.sublistView(bytes, 36, reader.offset)));
+      } catch (_) {
+        script = ScriptSignature.fromScriptByte(rawScript);
       }
     }
-    scriptSize = scriptLength ?? script.serialize().length ~/ 2;
-    var sequence = bytes.sublist(36 + scriptSize, 36 + scriptSize + 4);
+    final sequence = reader.readSlice(4);
     return TransactionInput(txHash, index, script, sequence);
   }
 
