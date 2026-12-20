@@ -38,3 +38,4 @@ export './regular/sc.dart';
 export './regular/scp.dart';
 export './regular/aptos.dart';
 export './regular/icp.dart';
+export './regular/nano.dart';

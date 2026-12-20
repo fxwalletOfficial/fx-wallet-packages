@@ -40,6 +40,7 @@ final List<ConfChain> chainConfigs = [
   XRPChain(),
   ICPChain(),
   ALGOChain(),
+  NANOChain(),
   // none type
   DefaultChain(),
 ];

@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+
+- Nano (XNO) chain configuration (`NANOChain`) with address validation in
+  `AddressUtils.checkNanoAddress`: `nano_` addresses and the legacy `xrb_`
+  prefix, the Nano base32 alphabet and the 5-byte BLAKE2b public-key checksum.
+
 ### Fixed
 
 - XRP accepts raw private keys with leading zeros. ETH derives addresses from the supplied public key.
