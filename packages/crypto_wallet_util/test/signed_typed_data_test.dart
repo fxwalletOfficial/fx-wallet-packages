@@ -35,6 +35,62 @@ void main() {
     });
   });
 
+  group('V1 packed arrays', () {
+    String sign(String request) => signTypedData(
+      privateKey: encodeBigIntBe(BigInt.one, length: 32),
+      jsonData: request,
+      version: TypedDataVersion.V1,
+    );
+
+    test('rejects a string instead of signing it as true', () {
+      const request = '[{"name":"enabled","type":"bool[1]","value":["false"]}]';
+      expect(() => sign(request), throwsArgumentError);
+    });
+
+    test('rejects bytes beyond the declared width before signing', () {
+      const request = '[{"name":"tag","type":"bytes3[1]","value":["0x11223344"]}]';
+      expect(() => sign(request), throwsArgumentError);
+    });
+
+    test('requires the declared number of complete bytes', () {
+      expect(() => sign('[{"name":"tag","type":"bytes3[1]","value":["0x1122"]}]'), throwsArgumentError);
+      expect(() => sign('[{"name":"tag","type":"bytes3[1]","value":["0x11223"]}]'), throwsArgumentError);
+      expect(() => AbiUtil.solidityPack(['bytes3[1]'], [[[1, 2, 256]]]), throwsArgumentError);
+      expect(hex.encode(AbiUtil.solidityPack(['bytes3[1]'], [[[1, 2, 3]]])), '010203'.padRight(64, '0'));
+    });
+
+    test('reserves a sign bit for each signed integer', () {
+      expect(() => sign('[{"name":"limits","type":"int8[1]","value":[128]}]'), throwsArgumentError);
+      expect(() => sign('[{"name":"limits","type":"int8[1]","value":[-129]}]'), throwsArgumentError);
+      expect(hex.encode(AbiUtil.solidityPack(['int8[2]'], [[-128, 127]])), '80'.padLeft(64, 'f') + '7f'.padLeft(64, '0'));
+    });
+
+    test('checks the element type inside nested and dynamic arrays', () {
+      expect(() => sign('[{"name":"enabled","type":"bool[1][]","value":[[false],["false"]]}]'), throwsArgumentError);
+      expect(() => sign('[{"name":"tag","type":"bytes3[]","value":["0x112233","0x11223344"]}]'), throwsArgumentError);
+    });
+
+    test('rejects missing items in a V1 request', () {
+      const request = '[{"name":"indexes","type":"uint256[3]","value":[1,2]}]';
+      expect(() => sign(request), throwsA(isA<AbiArrayLengthError>()));
+    });
+
+    test('keeps boolean and fixed bytes words and V1 hashes intact', () {
+      // Generated with ethers 6.15.0 using keccak256(keccak256(schema) || keccak256(solidityPacked(types, values))).
+      const enabled = '[{"name":"enabled","type":"bool[1]","value":[false]}]';
+      const tag = '[{"name":"tag","type":"bytes3[1]","value":["0x112233"]}]';
+      String digest(String request) => hex.encode(TypedDataUtil.hashMessage(jsonData: request, version: TypedDataVersion.V1));
+
+      expect(AbiUtil.solidityPack(['bool[1]'], [[false]]), Uint8List(32));
+      expect(hex.encode(AbiUtil.solidityPack(['bool[1]'], [[true]])), '1'.padLeft(64, '0'));
+      expect(hex.encode(AbiUtil.solidityPack(['bytes3[1]'], [['0x112233']])), '112233'.padRight(64, '0'));
+      expect(digest(enabled), 'acbf40b76b5db60308c4838775f3003e48aa530ec2679068b98b8528c184a2c8');
+      expect(digest(tag), 'f8c9a55e1f910d9c722f0ee9c902380ebcb24d78bd478b1487eb64c32572c846');
+      expect(sign(enabled), hasLength(132));
+      expect(sign(tag), hasLength(132));
+    });
+  });
+
   group('typed data signature', () {
     var privateKey =
         encodeBigIntBe(BigInt.from(9223372036854775807), length: 32);

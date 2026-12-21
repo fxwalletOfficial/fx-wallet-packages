@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'lib/eth_lib.dart';
 import 'lib/rlp.dart' as rlp;
+import 'lib/transaction_codec.dart';
 import './tx_data.dart';
 
 class LegacyTxData extends EthTxData {
@@ -24,56 +25,21 @@ class LegacyTxData extends EthTxData {
     ];
   }
 
-  /// Returns the serialized unsigned tx (hashed or raw), which can be used.
-  @override
-  Uint8List getMessageToSign() {
-    var base = raw().sublist(0, 6);
-    base.addAll([
-      intToBuffer(network.chainId),
-      Uint8List.fromList([]),
-      Uint8List.fromList([])
-    ]);
-
-    return getKeccakDigest(rlp.encode(base));
-  }
-
-  /// Returns the serialized encoding of the legacy transaction.
   @override
   Uint8List serialize({bool sig = true}) {
-    final msg = raw();
-    if (!sig) {
-      msg.removeRange(6, msg.length);
-      msg.addAll([
-        intToBuffer(network.chainId),
-        Uint8List.fromList([]),
-        Uint8List.fromList([])
-      ]);
+    final fields = raw();
+    if (sig && hasOuterSignature(data, legacyChainId: network.chainId)) return rlp.encode(fields);
+    final payload = fields.sublist(0, 6);
+    if (network.chainId > 0) {
+      payload.addAll([intToBuffer(network.chainId), Uint8List(0), Uint8List(0)]);
     }
-    return rlp.encode(msg);
-  }
-
-  Uint8List txsMsg(int v, BigInt r, BigInt s) {
-    int legacyV;
-    if (v == 0 || v == 1) {
-      legacyV = v;
-    } else if (v > 35) {
-      legacyV = (v - 35) % 2 == 1 ? 1 : 0;
-    } else {
-      legacyV = v;
-    }
-    data.v = legacyV + network.chainId * 2 + 35;
-    data.r = r;
-    data.s = s;
-
-    return serialize();
+    return rlp.encode(payload);
   }
 
   String signIng(Uint8List privateKey) {
-    var msg = getMessageToSign();
-    EcdaSignature result =
-        EcdaSignature.signForEth(dynamicToUint8List(msg), privateKey);
-
-    return "${(result.v + network.chainId * 2 + 8).toRadixString(16)}&${result.r.toStr()}&${result.s.toStr()}";
+    final result = EcdaSignature.signForEth(getMessageToSign(), privateKey);
+    final v = legacySignatureV(network.chainId, result.v - 27);
+    return "${v.toRadixString(16)}&${result.r.toStr()}&${result.s.toStr()}";
   }
 
   @override
@@ -97,24 +63,39 @@ class LegacyTxData extends EthTxData {
   }
 
   factory LegacyTxData.deserialize(String hash, {int? chainId}) {
-    final decodeData = rlp.decode(dynamicToUint8List(hash));
+    final fields = transactionFields(hash);
+    if (fields.length != 6 && fields.length != 9) throw const FormatException('Invalid Legacy transaction field count');
+    final data = EthTxDataRaw(
+      nonce: rlpInt(fields[0]),
+      gasPrice: rlpInt(fields[1]),
+      gasLimit: rlpInt(fields[2]),
+      to: rlpBytes(fields[3]).toHex(),
+      value: rlpUint(fields[4]),
+      data: rlpBytes(fields[5]).toHex(),
+    );
 
-    final txData = EthTxDataRaw(
-        nonce: hexToBigInt(dynamicToString(decodeData[0])).toInt(),
-        gasPrice: hexToBigInt(dynamicToString(decodeData[1])).toInt(),
-        gasLimit: hexToBigInt(dynamicToString(decodeData[2])).toInt(),
-        to: dynamicToHex(decodeData[3]),
-        value: hexToBigInt(dynamicToString(decodeData[4])),
-        data: dynamicToHex(decodeData[5]));
-
-    if (decodeData.length == 9) {
-      txData.v = hexToBigInt(dynamicToString(decodeData[6])).toInt();
-      txData.r = hexToBigInt(dynamicToString(decodeData[7]));
-      txData.s = hexToBigInt(dynamicToString(decodeData[8]));
+    // Six-field cold requests rely on the caller's chain. Nine fields contain
+    // either the EIP-155 signing suffix [chainId, 0, 0] or the actual signature.
+    var networkId = chainId ?? 0;
+    if (fields.length == 9) {
+      final v = rlpInt(fields[6]);
+      final r = rlpUint(fields[7]);
+      final s = rlpUint(fields[8]);
+      if (r == BigInt.zero && s == BigInt.zero) {
+        if (v == 0) throw const FormatException('Missing Legacy chain ID');
+        networkId = v;
+      } else {
+        networkId = v >= 37 ? (v - 35) ~/ 2 : 0;
+        data.v = v;
+        data.r = r;
+        data.s = s;
+        hasOuterSignature(data, legacyChainId: networkId);
+      }
+      if (chainId != null && chainId != networkId) throw const FormatException('Legacy chain ID mismatch');
     }
-
-    return LegacyTxData(
-        data: txData, network: TxNetwork(chainId: chainId ?? -1));
+    return LegacyTxData(data: data, network: TxNetwork(chainId: networkId))
+      ..isSigned = data.v != null
+      ..signature = data.v == null ? '' : strip0xHex(hash).toLowerCase();
   }
 
   @override

@@ -7,18 +7,21 @@ import 'package:crypto_wallet_util/src/transaction/eth/lib/abi/relay_bridge_abi.
 import 'package:crypto_wallet_util/src/transaction/eth/lib/abi/across_bridge_abi.dart';
 import 'package:crypto_wallet_util/src/transaction/eth/lib/abi/cctp_bridge_abi.dart';
 import 'package:crypto_wallet_util/src/transaction/eth/lib/abi/gaszip_bridge_abi.dart';
+
 class EthDataDecoder {
-  static final AbiDecoder paraSwap = AbiDecoder.fromABI(paraSwapAbi);
-  static final AbiDecoder cowSwap = AbiDecoder.fromABI(cowswapAbi);
-  static final AbiDecoder arbitrumBridge = AbiDecoder.fromABI(arbitrumBridgeAbi);
-  static final AbiDecoder mesonBridge = AbiDecoder.fromABI(mesonBridgeAbi);
-  static final AbiDecoder relayBridge = AbiDecoder.fromABI(relayBridgeAbi);
-  static final AbiDecoder acrossBridge = AbiDecoder.fromABI(acrossBridgeAbi);
-  static final AbiDecoder cctpBridge = AbiDecoder.fromABI(cctpBridgeAbi);
-  static final AbiDecoder gaszipBridge = AbiDecoder.fromABI(gaszipBridgeAbi);
-  
+  static AbiDecoder _forDisplay(List<dynamic> abi) => AbiDecoder.fromABI(abi, forDisplay: true);
+
+  static final AbiDecoder paraSwap = _forDisplay(paraSwapAbi);
+  static final AbiDecoder cowSwap = _forDisplay(cowswapAbi);
+  static final AbiDecoder arbitrumBridge = _forDisplay(arbitrumBridgeAbi);
+  static final AbiDecoder mesonBridge = _forDisplay(mesonBridgeAbi);
+  static final AbiDecoder relayBridge = _forDisplay(relayBridgeAbi);
+  static final AbiDecoder acrossBridge = _forDisplay(acrossBridgeAbi);
+  static final AbiDecoder cctpBridge = _forDisplay(cctpBridgeAbi);
+  static final AbiDecoder gaszipBridge = _forDisplay(gaszipBridgeAbi);
+
   static decodeByAbi(List<dynamic> abiJson, String data) {
-    final decoder = AbiDecoder.fromABI(abiJson);
+    final decoder = _forDisplay(abiJson);
     return decoder.decodeParameters(data);
   }
 
@@ -31,15 +34,15 @@ class EthDataDecoder {
       final String type = param['type'] as String;
       final dynamic value = param['value'];
 
-      if (type == 'tuple') {
-        // For tuple type, recursively process internal parameters
-        result[name] = formatParameters(value as List<dynamic>);
-      } else {
-        // For other types, use the value directly
-        result[name] = value;
-      }
+      result[name] = _formatValue(type, value);
     }
-
     return result;
+  }
+
+  static dynamic _formatValue(String type, dynamic value) {
+    if (type == 'tuple') return formatParameters(value as List);
+    if (!type.startsWith('tuple[')) return value;
+    final elementType = type.substring(0, type.lastIndexOf('['));
+    return [for (final item in value as List) _formatValue(elementType, item)];
   }
 }
