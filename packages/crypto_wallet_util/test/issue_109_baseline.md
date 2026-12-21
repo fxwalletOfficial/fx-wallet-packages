@@ -2,6 +2,22 @@
 
 按 [#109](https://github.com/fxwalletOfficial/fx-wallet-packages/issues/109) 和 [#106](https://github.com/fxwalletOfficial/fx-wallet-packages/issues/106) 2026-12-12 的原始清单验证。2026-12-17 追加的 I17 单独跟踪。
 
+## 2026-12-21 I17 找零顺序补验
+
+按[退回意见](https://github.com/fxwalletOfficial/fx-wallet-packages/issues/109#issuecomment-7903571160)复用 [Legacy 双输入样本](psbt/btc_interop.json)。将原第二个输出移至首位，输入仍为 60,000 和 60,001，输出依次为本账户找零 39,000、外部付款 80,001，手续费 1,000。金额均按对应链的最小单位计。
+
+在 `packages/crypto_wallet_util` 执行 `dart test test/transaction/btc_change_test.dart -r expanded`。相同的 [8 项回归](transaction/btc_change_test.dart)在 `65b6614` 上通过 2 项、失败 6 项，修复后全部通过。
+
+- PSBT 的 `transferAddress` 与 `payments.single['address']` 指向同一外部收款地址，`transferAmount` 为 80,001。全部输出都是本账户地址时保留首笔输出作为自转账的地址和金额。
+- GSPL 的 `payments` 只保留外部付款，`payAmount` 为 80,001，`amount` 仍为 119,001。提供找零地址时只排除一笔脚本和金额均匹配的输出。地址无效或不匹配时保留付款，未提供地址的旧请求仍只按末笔金额判断。
+
+**另做的离线 UR 回放**使用 `bc_ur_dart 0.1.30` 和本地修复版 SDK，未连接设备或广播。以下两条路径都先对请求执行 `encode()`、`UR.decode()` 和 `fromUR()`，签名后对回包执行同样的往返。
+
+1. BTC 使用 `PsbtSignRequestUR` 和 `PsbtSignatureUR`。按 FxWallet 入口将请求中的 PSBT 字节转为 Base64 再传入 `PsbtTxData.fromHash`，按原请求验签并组装回包。
+2. DOGE 使用 `GsplSignRequestUR` 和 `GsplSignatureUR`。以样本对应的合成账户和路径 `m/44'/3'/0'/0/0` 填写找零地址、路径及金额，解码后用 `GsplTxSigner` 绑定网络。回包保留找零信息和两个输入的签名，验签前恢复未随 UR 传输的 `isSigned` 标记。
+
+两条路径的收款、找零、手续费和输出顺序均符合预期。两个输入都通过验签，分别替换任一输入的签名后验签失败。清空签名脚本后，交易与确认时的未签名原文逐字节相同。旧设备互操作和双端真机验收仍按 #109 第四项跟踪。
+
 ## 2026-12-19 本地基线
 
 旧版为 [main 7853541](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/7853541e2faf59bd5444ec4884879fb798e03712)，候选为本工作树。包版本均为 `crypto_wallet_util 2.2.0`，使用相同的依赖锁文件。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。

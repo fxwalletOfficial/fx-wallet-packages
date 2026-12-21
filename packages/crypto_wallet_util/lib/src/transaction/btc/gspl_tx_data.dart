@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:bs58check/bs58check.dart';
+import 'package:collection/collection.dart' show ListEquality;
 import 'package:crypto_wallet_util/config.dart' show chainConfigs;
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart' as btc;
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/src/utils/constants/op.dart';
@@ -126,14 +127,35 @@ class GsplTxData extends TxData {
     }
   }
 
+  int _changeIndex(List<btc.OutputBase> outputs) {
+    final changeAmount = change?.amount;
+    if (changeAmount == null || outputs.isEmpty) return -1;
+
+    final address = change?.address;
+    if (address == null || address.isEmpty) {
+      // Older requests only identify trailing change by its amount.
+      return outputs.last.value == changeAmount ? outputs.length - 1 : -1;
+    }
+
+    // Match the script, not an address string (e.g. CashAddr vs legacy BCH).
+    final Uint8List? script;
+    try {
+      script = btc.Address.addressToOutputScript(address, _networkType);
+    } on ArgumentError {
+      return -1;
+    }
+    if (script == null) return -1;
+    return outputs.lastIndexWhere((output) => output.value == changeAmount && const ListEquality<int>().equals(output.script, script));
+  }
+
   @override
   Map<String, dynamic> toJson() {
-    final transaction = btc.Transaction.fromHex(hex);
-
-    final outputs = transaction.outs;
-    final changeAmount = change?.amount;
-    final allPayments = outputs.map((output) => {'address': _extractAddress(output.script), 'amount': output.value}).toList();
-    final payments = changeAmount != null && allPayments.isNotEmpty && allPayments.last['amount'] == changeAmount ? allPayments.sublist(0, allPayments.length - 1) : allPayments;
+    final outputs = btc.Transaction.fromHex(hex).outs;
+    final changeIndex = _changeIndex(outputs);
+    final payments = [
+      for (var i = 0; i < outputs.length; i++)
+        if (i != changeIndex) {'address': _extractAddress(outputs[i].script), 'amount': outputs[i].value},
+    ];
     final payAmount = payments.map((payment) => payment['amount']).toList().whereType<int>().fold<int>(0, (sum, amount) => sum + amount);
     final amount = outputs.map((output) => output.value).toList().whereType<int>().fold<int>(0, (sum, amount) => sum + amount);
     final fee = _getFee(amount);
