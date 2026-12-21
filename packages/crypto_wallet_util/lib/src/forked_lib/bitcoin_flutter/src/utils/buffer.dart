@@ -24,7 +24,7 @@ class Buffer {
     if (data == null) return item;
 
     item.tBuffer = data;
-    item.bytes = item.tBuffer.buffer.asByteData();
+    item.bytes = ByteData.sublistView(item.tBuffer);
     return item;
   }
 

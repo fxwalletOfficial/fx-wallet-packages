@@ -3,11 +3,11 @@ import 'dart:typed_data';
 import '../utils/check_types.dart';
 
 Uint8List encode(int number, [Uint8List? buffer, int? offset]) {
-  if (!isUint(number, 53)) ;
-
-  buffer = buffer ?? Uint8List(encodingLength(number));
-  offset = offset ?? 0;
-  var bytes = buffer.buffer.asByteData();
+  final length = encodingLength(number);
+  buffer ??= Uint8List(length);
+  offset ??= 0;
+  RangeError.checkValidRange(offset, offset + length, buffer.length);
+  final bytes = ByteData.sublistView(buffer);
   // 8 bit
   if (number < 0xfd) {
     bytes.setUint8(offset, number);
@@ -33,7 +33,7 @@ Uint8List encode(int number, [Uint8List? buffer, int? offset]) {
 
 int decode(Uint8List buffer, [int? offset]) {
   offset = offset ?? 0;
-  var bytes = buffer.buffer.asByteData();
+  final bytes = ByteData.sublistView(buffer);
   final first = bytes.getUint8(offset);
 
   // 8 bit
@@ -55,6 +55,9 @@ int decode(Uint8List buffer, [int? offset]) {
     return number;
   }
 }
+
+// A received prefix can be wider than the shortest encoding of its value.
+int decodedLength(int prefix) => prefix < 0xfd ? 1 : prefix == 0xfd ? 3 : prefix == 0xfe ? 5 : 9;
 
 int encodingLength(int number) {
   if (!isUint(number, 53)) throw ArgumentError('Expected UInt53');

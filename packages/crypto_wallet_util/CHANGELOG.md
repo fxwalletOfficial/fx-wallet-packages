@@ -7,6 +7,8 @@
 - Wallets copy key buffers on import and export. Random bytes cover all 256 values. BIP39 validates entropy size in release builds.
 - Address validation checks the decoded length of SOL addresses and the checksums of TRX, XRP and FIL addresses.
 - Private key imports and address checks honor FIL and Bitcoin-family network settings and resolve KAS and KLS aliases.
+- BTC PSBT parsing accepts unpadded Base64 and a single legacy trailing zero. Serialization omits the extra zero.
+- BTC signing checks supplied prevouts and returned PSBT signatures. Transaction and witness lengths use CompactSize within byte view bounds.
 
 ## [2.2.0] - 2026-10-21
 ### Changed

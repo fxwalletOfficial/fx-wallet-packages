@@ -1,12 +1,10 @@
 import 'package:crypto_wallet_util/src/config/config.dart';
 import 'package:crypto_wallet_util/src/forked_lib/psbt/psbt.dart';
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
-import 'package:crypto_wallet_util/utils.dart';
-import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/src/address.dart';
+import 'package:crypto_wallet_util/src/wallets/btc.dart';
 
-import '../../forked_lib/bitcoin_flutter/bitcoin_flutter.dart' as bitcoin;
-import 'package:crypto_wallet_util/src/forked_lib/psbt/utils/address_type.dart'
-    as address_type;
+import 'psbt_tx_data.dart';
+import 'psbt_tx_signer.dart';
 
 class PSBTSigner {
   String psbtSignature;
@@ -21,53 +19,33 @@ class PSBTSigner {
   }
 
   sign() {
-    String signature = '';
-    PSBT psbtData = PSBT.parse(psbtSignature);
-    if (tx.txType == BtcTxType.TAPROOT) {
-      final btcTx = bitcoin.Transaction();
-      btcTx.setVersion(tx.origin.version);
-      btcTx.setLocktime(tx.origin.locktime);
-      final inputs = tx.origin.inputs;
-      final outputs = tx.origin.outputs;
-
-      List signatures = [];
-      signatures =
-          psbtData.inputs.map((e) => e.taprootKeySpendSignature).toList();
-
-      for (int i = 0; i < inputs.length; i++) {
-        final prevoutHash = dynamicToUint8List(inputs[i].prevout.hash)
-            .reversed
-            .toList()
-            .toUint8List();
-
-        final value =
-            NumberUtil.numberPowToInt(value: inputs[i].coin.value, pow: 8);
-        final script = Address.addressToOutputScript(
-            inputs[i].coin.address, chainConf.networkType);
-        btcTx.addInput(prevoutHash, inputs[i].prevout.index,
-            value: value, prevoutScript: script);
-      }
-
-      for (var i = 0; i < outputs.length; i++) {
-        final item = outputs[i];
-        final address = item.address;
-        final amount = NumberUtil.numberPowToInt(value: item.amount, pow: 8);
-        final outputScript =
-            Address.addressToOutputScript(address, chainConf.networkType);
-        btcTx.addOutput(outputScript, amount);
-      }
-
-      for (var i = 0; i < inputs.length; i++) {
-        btcTx.signSchnorrHd(vin: i, sig: fromHex(signatures[i] as String));
-      }
-
-      signature = btcTx.toHex();
-    } else {
-      signature = psbtData
-          .getSignedTransaction(address_type.BtcAddressType.p2pkh)
-          .serialize();
+    final original = PsbtTxData.fromHash(tx.origin.hex, isTaproot: tx.txType == BtcTxType.TAPROOT, chain: tx.chain);
+    final response = PSBT.parse(psbtSignature);
+    final plan = original.psbt;
+    if (response.psbtMap['global']['00'] != plan.psbtMap['global']['00']) {
+      throw const FormatException('Signed PSBT does not match the unsigned transaction');
     }
 
-    return signature;
+    // A device may omit metadata. Only import the signatures, and verify
+    // against the amounts and scripts in the original request.
+    for (var i = 0; i < plan.inputs.length; i++) {
+      final source = response.inputs[i];
+      final parent = plan.inputs[i].previousTransaction;
+      if (parent != null && parent.transactionHash != plan.unsignedTransaction!.inputs[i].transactionHash) {
+        throw const FormatException('Incorrect previous transaction');
+      }
+      final partial = source.partialSigs!;
+      final tapSignature = source.taprootKeySpendSignature;
+      if (original.isTaproot && tapSignature != null && partial.isEmpty) {
+        plan.setTaprootKeySpendSignature(i, tapSignature);
+      } else if (!original.isTaproot && tapSignature == null && partial.length == 2) {
+        plan.addSignature(i, partial[0], partial[1]);
+      } else {
+        throw FormatException('Unexpected PSBT signatures for input $i');
+      }
+    }
+    if (!PsbtTxSigner(BtcCoin(), original).verify()) throw const FormatException('Invalid PSBT signatures');
+    original.isSigned = true;
+    return original.getSignedTxHex();
   }
 }

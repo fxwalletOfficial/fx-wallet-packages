@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show NetworkType;
+import 'package:collection/collection.dart' show ListEquality;
 import 'package:hex/hex.dart';
 
 import '../src/address.dart';
@@ -119,75 +120,19 @@ class TransactionBuilder {
   }
 
   dynamic sign({required int vin, required ECPair keyPair, String? prevOutScriptType, Uint8List? redeemScript, int? witnessValue, Uint8List? witnessScript, int? hashType}) {
-    if (keyPair.network.toString().compareTo(network.toString()) != 0) throw ArgumentError('Inconsistent network');
-    if (vin >= _inputs!.length) throw ArgumentError('No input at index: $vin');
-
-    hashType = hashType ?? SIGHASH_ALL;
-    if (_needsOutputs(hashType)) throw ArgumentError('Transaction needs outputs');
-
-    final input = _inputs![vin];
+    hashType ??= SIGHASH_ALL;
     final ourPubKey = keyPair.publicKey;
-
-    // if redeemScript was previously provided, enforce consistency
-    if (input.redeemScript != null && redeemScript != null && input.redeemScript.toString() != redeemScript.toString()) throw ArgumentError('Inconsistent redeemScript');
-
-    if (!_canSign(input)) {
-      if (witnessValue != null) {
-        if (input.value != null && input.value != witnessValue) throw ArgumentError('Input did not match witnessValue');
-        input.value = witnessValue;
-      }
-
-      if (redeemScript != null && witnessScript != null) { }
-      if (redeemScript != null) {
-        final p2sh = P2SH(data: PaymentData(redeem: PaymentData(output: redeemScript)), network: network);
-        if (input.prevOutScript != null) { }
-        final expanded = OutputBase.expandOutput(p2sh.data.redeem!.output, ourPubKey);
-
-        if (expanded.pubkeys == null) throw ArgumentError('${expanded.type} not supported as redeemScript (${bscript.toASM(redeemScript)})');
-
-        if (input.signatures != null && input.signatures!.any((x) => x != null)) expanded.signatures = input.signatures;
-
-        Uint8List? signScript = redeemScript;
-        if (expanded.type == SCRIPT_TYPES['P2WPKH']) {
-          signScript = P2PKH(data: PaymentData(pubkey: expanded.pubkeys![0]), network: network).data.output;
-        }
-        input.redeemScript = redeemScript;
-        input.redeemScriptType = expanded.type;
-        input.prevOutType = SCRIPT_TYPES['P2SH'];
-        input.prevOutScript = p2sh.data.output;
-        input.hasWitness = (expanded.type == SCRIPT_TYPES['P2WPKH']);
-        input.signScript = signScript;
-        input.signType = expanded.type;
-        input.pubkeys = expanded.pubkeys;
-        input.signatures = expanded.signatures;
-        input.maxSignatures = expanded.maxSignatures;
-      }
-      if (witnessScript != null) { }
-
-      if (input.prevOutScript != null && input.prevOutType != null) {
-        var type = classifyOutput(input.prevOutScript!);
-        if (type == SCRIPT_TYPES['P2WPKH']) {
-          input.prevOutType = SCRIPT_TYPES['P2WPKH'];
-          input.hasWitness = true;
-          input.signatures = [null];
-          input.pubkeys = [ourPubKey];
-          input.signScript = P2PKH(data: PaymentData(pubkey: ourPubKey), network: network).data.output;
-        } else if (type == SCRIPT_TYPES['P2PKH']) {
-          var prevOutScript = pubkeyToOutputScript(ourPubKey);
-          input.prevOutType = SCRIPT_TYPES['P2PKH'];
-          input.signatures = [null];
-          input.pubkeys = [ourPubKey];
-          input.signScript = prevOutScript;
-        } else { }
-      } else {
-        var prevOutScript = pubkeyToOutputScript(ourPubKey);
-        input.prevOutType = SCRIPT_TYPES['P2PKH'];
-        input.signatures = [null];
-        input.pubkeys = [ourPubKey];
-        input.signScript = prevOutScript;
-      }
-    }
-    var signatureHash = input.hasWitness || (hashType & SIGHASH_BITCOINCASHBIP143) > 0 ?  _tx.hashForWitnessV0(vin, input.signScript!, input.value!, hashType) : _tx.hashForSignature(vin, input.signScript, hashType);
+    final signatureHash = generateSignRaw(
+      vin: vin,
+      ourPubKey: ourPubKey,
+      netWork: keyPair.network,
+      prevOutScriptType: prevOutScriptType,
+      redeemScript: redeemScript,
+      witnessValue: witnessValue,
+      witnessScript: witnessScript,
+      hashType: hashType,
+    );
+    final input = _inputs![vin];
     // enforce in order signing of public keys
     var signed = false;
     for (var i = 0; i < input.pubkeys!.length; i++) {
@@ -202,88 +147,61 @@ class TransactionBuilder {
     if (!signed) throw ArgumentError('Key pair cannot sign for this input');
   }
 
-Uint8List  generateSignRaw({required int vin,Uint8List? ourPubKey, NetworkType? netWork, String? prevOutScriptType, Uint8List? redeemScript, int? witnessValue, Uint8List? witnessScript, int? hashType}) {
-    if (netWork.toString().compareTo(network.toString()) != 0) throw ArgumentError('Inconsistent network');
-    if (vin >= _inputs!.length) throw ArgumentError('No input at index: $vin');
-
-    hashType = hashType ?? SIGHASH_ALL;
+  Uint8List generateSignRaw({
+    required int vin,
+    Uint8List? ourPubKey,
+    NetworkType? netWork,
+    String? prevOutScriptType,
+    Uint8List? redeemScript,
+    int? witnessValue,
+    Uint8List? witnessScript,
+    int? hashType,
+  }) {
+    if (netWork.toString() != network.toString()) throw ArgumentError('Inconsistent network');
+    if (vin < 0 || vin >= _inputs!.length) throw ArgumentError('No input at index: $vin');
+    if (ourPubKey == null) throw ArgumentError('Missing public key');
+    hashType ??= SIGHASH_ALL;
     if (_needsOutputs(hashType)) throw ArgumentError('Transaction needs outputs');
 
     final input = _inputs![vin];
-
-    // if redeemScript was previously provided, enforce consistency
-    if (input.redeemScript != null && redeemScript != null && input.redeemScript.toString() != redeemScript.toString()) throw ArgumentError('Inconsistent redeemScript');
-
-    if (!_canSign(input)) {
-      if (witnessValue != null) {
-        if (input.value != null && input.value != witnessValue) throw ArgumentError('Input did not match witnessValue');
-        input.value = witnessValue;
-      }
-
-      if (redeemScript != null && witnessScript != null) { }
-
-  if (redeemScript != null) {
-    final p2sh = P2SH(
-        data: PaymentData(redeem: PaymentData(output: redeemScript)),
-        network: network);
-    if (input.prevOutScript != null) {}
-    final expanded = OutputBase.expandOutput(
-        p2sh.data.redeem!.output, ourPubKey);
-
-    if (expanded.pubkeys == null) throw ArgumentError(
-        '${expanded.type} not supported as redeemScript (${bscript.toASM(
-            redeemScript)})');
-
-    if (input.signatures != null && input.signatures!.any((x) => x != null))
-      expanded.signatures = input.signatures;
-
-    Uint8List? signScript = redeemScript;
-    if (expanded.type == SCRIPT_TYPES['P2WPKH']) {
-      signScript = P2PKH(
-          data: PaymentData(pubkey: expanded.pubkeys![0]), network: network)
-          .data.output;
+    if (witnessValue != null && input.value != null && input.value != witnessValue) throw ArgumentError('Input did not match witnessValue');
+    if (input.redeemScript != null && redeemScript != null && !const ListEquality<int>().equals(input.redeemScript, redeemScript)) {
+      throw ArgumentError('Inconsistent redeemScript');
     }
 
-    input.redeemScript = redeemScript;
-    input.redeemScriptType = expanded.type;
-    input.prevOutType = SCRIPT_TYPES['P2SH'];
-    input.prevOutScript = p2sh.data.output;
-    input.hasWitness = (expanded.type == SCRIPT_TYPES['P2WPKH']);
-    input.signScript = signScript;
-    input.signType = expanded.type;
-    input.pubkeys = expanded.pubkeys;
-    input.signatures = expanded.signatures;
-    input.maxSignatures = expanded.maxSignatures;
-  }
-
-      if (witnessScript != null) { }
-
-      if (input.prevOutScript != null && input.prevOutType != null) {
-        var type = classifyOutput(input.prevOutScript!);
-        if (type == SCRIPT_TYPES['P2WPKH']) {
-          input.prevOutType = SCRIPT_TYPES['P2WPKH'];
-          input.hasWitness = true;
-          input.signatures = [null];
-          input.pubkeys = [ourPubKey];
-          input.signScript = P2PKH(data: PaymentData(pubkey: ourPubKey), network: network).data.output;
-        } else if (type == SCRIPT_TYPES['P2PKH']) {
-          var prevOutScript = pubkeyToOutputScript(ourPubKey);
-          input.prevOutType = SCRIPT_TYPES['P2PKH'];
-          input.signatures = [null];
-          input.pubkeys = [ourPubKey];
-          input.signScript = prevOutScript;
-        } else { }
+    if (!_canSign(input)) {
+      // When the caller provided the parent, bind both signing paths to its
+      // actual output. Legacy hash-only callers still derive the P2PKH script.
+      final previous = input.prevOutScript;
+      final script = redeemScript ?? previous ?? pubkeyToOutputScript(ourPubKey)!;
+      final expanded = OutputBase.expandOutput(script, ourPubKey);
+      if (expanded.pubkeys == null) throw ArgumentError('Unsupported input or redeemScript');
+      final isWitness = expanded.type == SCRIPT_TYPES['P2WPKH'];
+      if (isWitness && (witnessValue ?? input.value) == null) throw ArgumentError('Missing witness value');
+      if (redeemScript != null) {
+        final p2sh = P2SH(data: PaymentData(output: previous, redeem: PaymentData(output: redeemScript)), network: network);
+        input.redeemScript = redeemScript;
+        input.redeemScriptType = expanded.type;
+        input.prevOutType = SCRIPT_TYPES['P2SH'];
+        input.prevOutScript = p2sh.data.output;
+        input.signType = expanded.type;
+        input.maxSignatures = expanded.maxSignatures;
       } else {
-        var prevOutScript = pubkeyToOutputScript(ourPubKey);
-        input.prevOutType = SCRIPT_TYPES['P2PKH'];
-        input.signatures = [null];
-        input.pubkeys = [ourPubKey];
-        input.signScript = prevOutScript;
-}
+        input.prevOutType = expanded.type;
       }
-    var signatureHash = input.hasWitness || (hashType & SIGHASH_BITCOINCASHBIP143) > 0 ?  _tx.hashForWitnessV0(vin, input.signScript!, input.value!, hashType) : _tx.hashForSignature(vin, input.signScript, hashType);
+      input.value ??= witnessValue;
+      input.hasWitness = isWitness;
+      input.signScript = isWitness ? pubkeyToOutputScript(ourPubKey) : script;
+      input.pubkeys = expanded.pubkeys;
+      input.signatures ??= expanded.signatures;
+    } else if (!const ListEquality<int>().equals(input.pubkeys!.first, ourPubKey)) {
+      throw ArgumentError('Key pair cannot sign for this input');
+    }
 
-    return signatureHash;
+    if (input.hasWitness || (hashType & SIGHASH_BITCOINCASHBIP143) != 0) {
+      return _tx.hashForWitnessV0(vin, input.signScript!, input.value!, hashType);
+    }
+    return _tx.hashForSignature(vin, input.signScript, hashType);
   }
 
   dynamic applySignedRaw(int vin, Uint8List signature, {int? hashType}) async {
@@ -444,7 +362,7 @@ Uint8List  generateSignRaw({required int vin,Uint8List? ourPubKey, NetworkType? 
   }
 
   int _signatureHashType(Uint8List buffer) {
-    return buffer.buffer.asByteData().getUint8(buffer.length - 1);
+    return buffer.last;
   }
 
   Transaction? get tx => _tx;

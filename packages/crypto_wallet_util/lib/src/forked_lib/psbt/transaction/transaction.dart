@@ -4,6 +4,8 @@ import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/src/utils/script.dart'
     as bscript;
 
+import '../transaction/script.dart' show BufferReader;
+import '../transaction/script_public_key.dart';
 import '../transaction/script_signature.dart';
 import '../transaction/transaction_input.dart';
 import '../transaction/transaction_output.dart';
@@ -70,19 +72,7 @@ class Transaction {
       }();
 
   /// Get the length of the witness.
-  int get witnessLength => () {
-        int total = 0;
-        int witnessCount = 0;
-        for (int i = 0; i < _inputs.length; i++) {
-          Converter.bytesToHex(Varints.encode(inputs[i].witness.length));
-          witnessCount += inputs[i].witness.length;
-        }
-        total += Varints.encode(witnessCount).length;
-        for (TransactionInput input in _inputs) {
-          total += input.witnessLength;
-        }
-        return total;
-      }();
+  int get witnessLength => _inputs.fold(0, (total, input) => total + Varints.encodingLength(input.witness.length) + input.witnessLength);
 
   /// @nodoc
   Transaction(this._version, this._inputs, this._outputs, this._lockTime,
@@ -125,179 +115,57 @@ class Transaction {
   }
 
   /// Parse the transaction.
-  factory Transaction.parse(String transaction,
-      {bool isEmptySignature = false}) {
-    Uint8List txBytes = Converter.hexToBytes(transaction);
+  factory Transaction.parse(String transaction, {bool isEmptySignature = false, int? spentOutputIndex}) {
+    final bytes = Converter.hexToBytes(transaction);
+    return Transaction._read(bytes, isSegwit: bytes[4] == 0, spentOutputIndex: spentOutputIndex);
+  }
 
-    Uint8List sublist = txBytes.sublist(4);
-    // Uint8List version = sublist;
-    // Uint8List marker = txBytes.sublist(4, 5);
-    // Uint8List flag = txBytes.sublist(5, 6);
-    // bool isSegwit = (marker[0] == 0x00 && flag[0] == 0x01);
-    bool isSegwit = sublist[0] == 0x00;
-    // Move the pointer back by 5 bytes
-    //sublist = txBytes.sublist(0, txBytes.length - 5);
+  factory Transaction.parseUnsignedTransaction(String transaction, {bool unsigned = true}) =>
+      Transaction._read(Converter.hexToBytes(transaction), unsignedInputs: true);
+
+  factory Transaction.parsePsbtTransaction(String transaction, {bool unsigned = true}) =>
+      Transaction._read(Converter.hexToBytes(transaction));
+
+  factory Transaction._read(Uint8List bytes, {bool isSegwit = false, bool unsignedInputs = false, int? spentOutputIndex}) {
+    final reader = BufferReader(bytes);
+    final version = reader.readSlice(4);
+    if (isSegwit && (reader.readUInt8() != 0 || reader.readUInt8() != 1)) {
+      throw const FormatException('Invalid SegWit marker');
+    }
+
+    // Advance by the encoded lengths, never by reserializing a parsed script.
+    final inputCount = reader.readVarInt();
+    final inputs = <TransactionInput>[];
+    for (var i = 0; i < inputCount; i++) {
+      final start = reader.offset;
+      reader.readSlice(36);
+      final script = reader.readVarSlice();
+      if (unsignedInputs && script.isNotEmpty) throw const FormatException('Expected an unsigned input');
+      reader.readSlice(4);
+      final input = Converter.bytesToHex(Uint8List.sublistView(bytes, start, reader.offset));
+      inputs.add(TransactionInput.parse(input));
+    }
+
+    final outputCount = reader.readVarInt();
+    final outputs = <TransactionOutput>[];
+    for (var i = 0; i < outputCount; i++) {
+      final amount = reader.readSlice(8);
+      final start = reader.offset;
+      reader.readVarSlice();
+      final script = ScriptPublicKey.fromBytes(
+        Uint8List.sublistView(bytes, start, reader.offset),
+        isSiblingOutput: spentOutputIndex != null && i != spentOutputIndex,
+      );
+      outputs.add(TransactionOutput(amount, script));
+    }
     if (isSegwit) {
-      return Transaction._parseSegwit(txBytes);
-    } else {
-      return Transaction._parseLegacy(txBytes, isEmptySignature);
-    }
-  }
-
-  factory Transaction._parseSegwit(Uint8List txBytes) {
-    int offset = 0;
-    Uint8List version = txBytes.sublist(0, 4);
-    offset += 4;
-    Uint8List marker = txBytes.sublist(offset, offset + 2);
-    offset += 2;
-    if (!(marker[0] == 0x00 && marker[1] == 0x01)) {
-      throw Exception('Transaction : Not a segwit transaction maker');
-    }
-    int numInputs = Varints.read(txBytes, offset);
-    offset += 1;
-    List<TransactionInput> inputs = [];
-    for (int i = 0; i < numInputs; i++) {
-      TransactionInput input =
-          TransactionInput.parse(Converter.bytesToHex(txBytes.sublist(offset)));
-      inputs.add(input);
-      int size = input.serialize().length ~/ 2;
-      offset += size;
-    }
-    int numOutputs = Varints.read(txBytes, offset);
-    offset += 1;
-    List<TransactionOutput> outputs = [];
-    for (int i = 0; i < numOutputs; i++) {
-      TransactionOutput output = TransactionOutput.parse(
-          Converter.bytesToHex(txBytes.sublist(offset)));
-      outputs.add(output);
-      int size = output.serialize().length ~/ 2;
-      offset += size;
-    }
-    //witness
-    for (TransactionInput txIn in inputs) {
-      int numItems = Varints.read(txBytes, offset++);
-      List items = [];
-      for (int i = 0; i < numItems; i++) {
-        int itemLen = Varints.read(txBytes, offset);
-        offset++;
-        if (itemLen == 0) {
-          items.add(0);
-        } else {
-          items.add(txBytes.sublist(offset, offset + itemLen));
-          offset += itemLen;
-        }
+      for (final input in inputs) {
+        input.witness = reader.readVector();
       }
-      txIn.witness = items;
     }
-    Uint8List locktime = txBytes.sublist(offset);
-    offset += 4;
-    // return Transaction(version, inputs, outputs, locktime,
-    //     testnet: testnet, segwit: true);
-    return Transaction(version, inputs, outputs, locktime, true);
-  }
-
-  factory Transaction._parseLegacy(Uint8List txBytes, bool isEmptySignature) {
-    int offset = 0;
-    Uint8List version = txBytes.sublist(0, 4);
-    offset += 4;
-    int numInputs = Varints.read(txBytes, offset);
-    offset += 1;
-    List<TransactionInput> inputs = [];
-    for (int i = 0; i < numInputs; i++) {
-      TransactionInput input =
-          TransactionInput.parse(Converter.bytesToHex(txBytes.sublist(offset)));
-      inputs.add(input);
-      int size = input.serialize().length ~/ 2;
-      offset += size;
-    }
-
-    int numOutputs = Varints.read(txBytes, offset);
-    offset++;
-    List<TransactionOutput> outputs = [];
-    for (int i = 0; i < numOutputs; i++) {
-      TransactionOutput output = TransactionOutput.parse(
-          Converter.bytesToHex(txBytes.sublist(offset)));
-      outputs.add(output);
-      int size = output.serialize().length ~/ 2;
-      offset += size;
-    }
-    Uint8List locktime = txBytes.sublist(offset);
-    return Transaction(version, inputs, outputs, locktime, false);
-  }
-
-  /// Parse the unsigned transaction. (for PSBT)
-  factory Transaction.parseUnsignedTransaction(String transaction,
-      {bool unsigned = true}) {
-    int offset = 0;
-    Uint8List txBytes = Converter.hexToBytes(transaction);
-    Uint8List version = txBytes.sublist(0, 4);
-    offset += 4;
-
-    int numInputs = Varints.read(txBytes, offset);
-    offset += 1;
-    List<TransactionInput> inputs = [];
-
-    for (int i = 0; i < numInputs; i++) {
-      TransactionInput input = TransactionInput.parseForPsbt(
-          Converter.bytesToHex(txBytes.sublist(offset)));
-      inputs.add(input);
-      int size = input.serialize().length ~/ 2;
-      offset += size;
-    }
-
-    int numOutputs = Varints.read(txBytes, offset);
-    offset += 1;
-    List<TransactionOutput> outputs = [];
-    for (int i = 0; i < numOutputs; i++) {
-      TransactionOutput output = TransactionOutput.parse(
-          Converter.bytesToHex(txBytes.sublist(offset)));
-      outputs.add(output);
-      int size = output.serialize().length ~/ 2;
-      offset += size;
-    }
-    bool isSegwit = false;
-
-    Uint8List locktime = txBytes.sublist(offset);
-    offset += 4;
-
-    return Transaction(version, inputs, outputs, locktime, isSegwit);
-  }
-
-  /// Parse the unsigned transaction. (for PSBT)
-  factory Transaction.parsePsbtTransaction(String transaction,
-      {bool unsigned = true}) {
-    int offset = 0;
-    Uint8List txBytes = Converter.hexToBytes(transaction);
-    Uint8List version = txBytes.sublist(0, 4);
-    offset += 4;
-
-    int numInputs = Varints.read(txBytes, offset);
-    offset += 1;
-    List<TransactionInput> inputs = [];
-
-    for (int i = 0; i < numInputs; i++) {
-      TransactionInput input =
-          TransactionInput.parse(Converter.bytesToHex(txBytes.sublist(offset)));
-      inputs.add(input);
-      int size = input.serialize().length ~/ 2;
-      offset += size;
-    }
-
-    int numOutputs = Varints.read(txBytes, offset);
-    offset += 1;
-    List<TransactionOutput> outputs = [];
-    for (int i = 0; i < numOutputs; i++) {
-      TransactionOutput output = TransactionOutput.parse(
-          Converter.bytesToHex(txBytes.sublist(offset)));
-      outputs.add(output);
-      int size = output.serialize().length ~/ 2;
-      offset += size;
-    }
-    bool isSegwit = false;
-
-    Uint8List locktime = txBytes.sublist(offset);
-    offset += 4;
-
+    if (bytes.length - reader.offset < 4) throw const FormatException('Truncated transaction locktime');
+    // Retain the original transaction suffix, independently of the PSBT map terminators.
+    final locktime = bytes.sublist(reader.offset);
     return Transaction(version, inputs, outputs, locktime, isSegwit);
   }
 
@@ -330,7 +198,7 @@ class Transaction {
         if (inputs[i].witness[j] == 0) {
           serialized += '00';
         } else {
-          serialized += Converter.decToHex((inputs[i].witness[j]).length);
+          serialized += Converter.bytesToHex(Varints.encode(inputs[i].witness[j].length));
           serialized += Converter.bytesToHex(inputs[i].witness[j]);
         }
       }
@@ -519,7 +387,7 @@ class Transaction {
   String _getHashPrevOuts() {
     String prevouts = '';
     for (TransactionInput input in inputs) {
-      prevouts += input.transactionHash + input.indexHex;
+      prevouts += input.transactionHashInternal + input.indexHex;
     }
     return sha256fromHex(sha256fromHex(prevouts));
   }
@@ -543,7 +411,7 @@ class Transaction {
 
   String _getOutPoint(int index) {
     String outpoint = '';
-    outpoint += inputs[index].transactionHash + inputs[index].indexHex;
+    outpoint += inputs[index].transactionHashInternal + inputs[index].indexHex;
     return outpoint;
   }
 
@@ -562,10 +430,14 @@ class Transaction {
 
     Uint8List sig = dynamicToUint8List(signature);
     if (sig.isEmpty || sig.last != _sighashAll) return false;
-    String sigHash = getSigHash(inputIndex, utxo, addressType.isSegwit,
-        hashType: sig.last);
-    Uint8List msg = Converter.hexToBytes(sigHash);
-    Uint8List pub = dynamicToUint8List(publicKey);
+    final pub = dynamicToUint8List(publicKey);
+    if (addressType == BtcAddressType.p2wpkh) {
+      // Match the whole witness program after the eight-byte amount, including its CompactSize length.
+      final expectedScript = '160014${Converter.bytesToHex(sha160fromByte(pub))}';
+      if (utxo.length < 16 || utxo.substring(16).toLowerCase() != expectedScript) return false;
+    }
+    final sigHash = getSigHash(inputIndex, utxo, addressType.isSegwit, hashType: sig.last);
+    final msg = Converter.hexToBytes(sigHash);
 
     // sig is DER-encoded (optionally with a trailing sighash byte); decode
     // r/s as integers and re-encode each to a fixed 32 bytes rather than
@@ -584,17 +456,7 @@ class Transaction {
   /// Get the virtual byte size of the transaction.
   double getVirtualByte() {
     double totalByte = (Converter.hexToBytes(serialize()).length) * 1.0;
-    double witnessByte = 0;
-    for (TransactionInput input in inputs) {
-      for (int i = 0; i < input.witness.length; i++) {
-        if (input.witness[i] != 0) {
-          witnessByte += (input.witnessList[i].length / 2).floor();
-          witnessByte += 1;
-        }
-      }
-      witnessByte += 1;
-    }
-
+    double witnessByte = witnessLength.toDouble();
     double vByte;
     if (_isSegwit) {
       double nonWitnessByte = totalByte - witnessByte - 2.0;
