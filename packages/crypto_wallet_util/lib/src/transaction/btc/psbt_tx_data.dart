@@ -22,26 +22,29 @@ class PsbtTxData extends TxData {
   /// gas fee
   int get fee => psbt.fee;
 
-  /// get transfer amount (all outputs, not excluding change)
+  /// Total paid to external outputs, or the first output for a self-transfer.
   int get transferAmount =>
       psbt.getTransferAmount(isTestnet: isTestnet, chain: chain);
 
-  /// get receive address (first non-change output)
-  String get transferAddress {
-    return psbt.unsignedTransaction!.outputs[0]
-        .getAddress(isTestnet: isTestnet, chain: chain);
+  /// First non-change address in transaction order.
+  String get transferAddress => _transferAddress(payments);
+
+  String _transferAddress(List<Map<String, dynamic>> recipients) {
+    if (recipients.isNotEmpty) return recipients.first['address'] as String;
+    // Match getTransferAmount's fallback when every output belongs to the sender.
+    return psbt.unsignedTransaction!.outputs.first.getAddress(isTestnet: isTestnet, chain: chain);
   }
 
   List<Map<String, dynamic>> get payments {
-    final payments = psbt.unsignedTransaction!.outputs.map((e) => {
-      'address': e.getAddress(isTestnet: isTestnet, chain: chain),
-      'amount': e.amount
-    }).toList();
-    return payments
-        .where((output) => !psbt
-            .getInputAddresses(isTestnet: isTestnet, chain: chain)
-            .contains(output['address']))
-        .toList();
+    final inputAddresses = psbt.getInputAddresses(isTestnet: isTestnet, chain: chain).toSet();
+    final recipients = <Map<String, dynamic>>[];
+    for (final output in psbt.unsignedTransaction!.outputs) {
+      final address = output.getAddress(isTestnet: isTestnet, chain: chain);
+      if (!inputAddresses.contains(address)) {
+        recipients.add({'address': address, 'amount': output.amount});
+      }
+    }
+    return recipients;
   }
 
   Origin get origin =>
@@ -214,11 +217,12 @@ class PsbtTxData extends TxData {
 
   @override
   Map<String, dynamic> toJson() {
+    final recipients = payments;
     return {
       'fee': fee,
       'transferAmount': transferAmount,
-      'transferAddress': transferAddress,
-      'payments': payments
+      'transferAddress': _transferAddress(recipients),
+      'payments': recipients,
     };
   }
 }

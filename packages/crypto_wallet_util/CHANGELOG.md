@@ -9,6 +9,7 @@
 - Private key imports and address checks honor FIL and Bitcoin-family network settings and resolve KAS and KLS aliases.
 - BTC PSBT parsing accepts unpadded Base64 and a single legacy trailing zero. Serialization omits the extra zero.
 - BTC signing checks supplied prevouts and returned PSBT signatures. Transaction and witness lengths use CompactSize within byte view bounds.
+- PSBT reports the first non-change recipient. GSPL excludes change by script and amount at any output position when a change address is supplied.
 
 ## [2.2.0] - 2026-10-21
 ### Changed
