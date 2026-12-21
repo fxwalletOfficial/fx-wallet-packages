@@ -173,6 +173,31 @@ Future<void> main() async {
     expect(() => rlp.decode(dynamicToUint8List('f80180')), throwsFormatException);
   });
 
+  final legacy = vectors.singleWhere((vector) => vector['type'] == 0);
+  test('six-field Legacy without a chain ID preserves the original bytes and cannot be signed', () {
+    final tx = LegacyTxData.deserialize(legacy['sixFieldUnsigned']);
+    expect(tx.network.chainId, 0);
+    expect(tx.serialize(sig: false).toHex(), legacy['sixFieldUnsigned']);
+    expect(tx.getMessageToSign().toHex(), legacy['sixFieldDigest']);
+    expect(() => EthTxSigner(_authority, tx).sign(), throwsArgumentError);
+    expect(tx.isSigned, isFalse);
+    expect(tx.serialize().toHex(), legacy['sixFieldUnsigned']);
+  });
+
+  test('six-field Legacy uses the supplied chain ID for the EIP-155 payload and signature', () {
+    final String raw = legacy['sixFieldUnsigned'];
+    final tx = LegacyTxData.deserialize(raw, chainId: 1);
+    expect(tx.serialize(sig: false).toHex(), legacy['unsigned']);
+    expect(tx.getMessageToSign().toHex(), legacy['digest']);
+    expect(EthTxSigner(_authority, tx).sign().serialize().toHex(), legacy['signed']);
+
+    final alternate = legacy['alternateChain'];
+    final other = LegacyTxData.deserialize(raw, chainId: alternate['chainId']);
+    expect(other.serialize(sig: false).toHex(), alternate['unsigned']);
+    expect(other.getMessageToSign().toHex(), alternate['digest']);
+    expect(EthTxSigner(_authority, other).sign().serialize().toHex(), alternate['signed']);
+  });
+
   test('Legacy rejects conflicting chain IDs and accepts hardware v in either form', () {
     final vector = vectors.first;
     for (final field in ['unsigned', 'signed']) {

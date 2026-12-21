@@ -37,6 +37,39 @@ void main() {
     }
   });
 
+  test('six-field Legacy UR keeps the wire bytes and signs the EIP-155 payload for the declared chain', () {
+    final legacy = vectors.singleWhere((vector) => vector['type'] == 0);
+    final String raw = legacy['sixFieldUnsigned'];
+    final expected = legacy['alternateChain'];
+    // The six RLP fields omit the chain ID. The UR envelope supplies it separately.
+    final request = EthSignRequestUR.fromMessage(
+      dataType: EthSignDataType.ETH_TRANSACTION_DATA,
+      address: legacy['sender'],
+      path: "m/44'/60'/0'/0/0",
+      origin: 'test',
+      xfp: '12345678',
+      signData: raw,
+      chainId: expected['chainId'],
+    );
+    final parsed = EthSignRequestUR.fromUR(ur: UR.decode(request.encode()));
+    expect(parsed.data.toHex(), raw);
+    expect(parsed.txType, EthTxType.legacy);
+    expect(parsed.chainId, expected['chainId']);
+    expect(parsed.tx.network.chainId, parsed.chainId);
+    expect(parsed.tx.serialize(sig: false).toHex(), expected['unsigned']);
+    expect(parsed.tx.getMessageToSign().toHex(), expected['digest']);
+
+    final wallet = EthCoin.fromPrivateKey('1'.padLeft(64, '0'));
+    final data = EthTxSigner(wallet, parsed.tx).sign().data;
+    final response = EthSignatureUR.fromSignature(request: parsed, r: data.r!, s: data.s!, v: data.v!);
+    final signature = EthSignatureUR.fromUR(ur: UR.decode(response.encode()));
+    expect(signature.uuid, request.uuid);
+    expect(parsed.data.toHex(), raw);
+    final tx = LegacyTxData.deserialize(raw, chainId: request.chainId);
+    expect(tx.txsMsg(signature.v, signature.r, signature.s).toHex(), expected['signed']);
+    expect(EthTxSigner(wallet, tx).verify(), isTrue);
+  });
+
   for (final vector in vectors) {
     test('${vector['name']} preserves the signing payload through request and response UR', () {
       final String raw = vector['unsigned'];
