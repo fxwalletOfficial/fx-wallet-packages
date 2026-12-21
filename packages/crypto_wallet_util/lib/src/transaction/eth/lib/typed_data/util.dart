@@ -142,7 +142,7 @@ class TypedDataUtil {
     encodedValues.add(hashType(primaryType, types));
 
     if (version == 'V4') {
-      List<dynamic> encodeField(String name, String type, dynamic value) {
+      List<dynamic> encodeField(String name, String type, dynamic value, {bool isArrayElement = false}) {
         if (types[type] != null) {
           return [
             'bytes32',
@@ -179,8 +179,7 @@ class TypedDataUtil {
 
         if (type.lastIndexOf(']') == type.length - 1) {
           final parsedType = type.substring(0, type.lastIndexOf('['));
-          final typeValuePairs =
-              value.map((item) => encodeField(name, parsedType, item)).toList();
+          final typeValuePairs = value.map((item) => encodeField(name, parsedType, item, isArrayElement: true)).toList();
 
           final List<String> tList =
               (typeValuePairs as List).map((l) => l[0].toString()).toList();
@@ -196,6 +195,17 @@ class TypedDataUtil {
           ];
         }
 
+        // Validate V4 array elements before ABI encoding coerces booleans or pads fixed bytes to 32 bytes.
+        if (isArrayElement && type == 'bool' && value is! bool) {
+          throw ArgumentError('Expected a boolean array element for $name');
+        }
+        if (isArrayElement && type.startsWith('bytes')) {
+          final bytes = dynamicToUint8List(value);
+          if (bytes.length > AbiUtil.parseTypeN(type)) {
+            throw ArgumentError('Array element for $name exceeds $type width');
+          }
+          return [type, bytes];
+        }
         return [type, value];
       }
 
