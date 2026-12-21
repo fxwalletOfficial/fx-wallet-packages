@@ -1,4 +1,4 @@
-import 'dart:convert' show jsonDecode;
+import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -45,6 +45,28 @@ Future<void> main() async {
     final payer = vector['sender'].toLowerCase() == _authority.address.toLowerCase() ? _authority : _sponsor;
 
     group(vector['name'], () {
+      final preview = vector['preview'];
+      if (preview != null) {
+        test('confirmation matches ethers and leaves the original signing payload intact', () {
+          final tx = _decode(type, unsigned);
+          final decoder = switch (preview['abi']) {
+            'mesonBridge' => EthDataDecoder.mesonBridge,
+            'relayBridge' => EthDataDecoder.relayBridge,
+            'paraSwap' => EthDataDecoder.paraSwap,
+            _ => throw StateError('Missing preview decoder'),
+          };
+          final result = decoder.decodeParameters(tx.data.data)!;
+          expect(result['error'], isNull);
+          expect(result['signature'], preview['signature']);
+          final parameters = EthDataDecoder.formatParameters(result['parameters']);
+          final json = jsonEncode(parameters, toEncodable: (value) => (value as BigInt).toString());
+          expect(jsonDecode(json), preview['parameters']);
+          expect(tx.serialize(sig: false).toHex(), unsigned);
+          expect(tx.getMessageToSign().toHex(), vector['digest']);
+          expect(EthTxSigner(payer, tx).sign().serialize().toHex(), signed);
+        });
+      }
+
       test('unsigned bytes, digest, deterministic signature and sender', () {
         final tx = _decode(type, unsigned);
         expect(tx.network.chainId, 1);

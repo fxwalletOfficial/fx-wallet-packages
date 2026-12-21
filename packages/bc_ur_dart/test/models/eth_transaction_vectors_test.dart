@@ -1,14 +1,41 @@
-import 'dart:convert' show jsonDecode;
+import 'dart:convert' show jsonDecode, utf8;
 import 'dart:io';
 
 import 'package:bc_ur_dart/bc_ur_dart.dart';
-import 'package:crypto_wallet_util/crypto_utils.dart' show EthCoin, EthTxSigner;
+import 'package:crypto_wallet_util/crypto_utils.dart' show AbiArrayLengthError, EthCoin, EthTxSigner, TypedDataVersion, signTypedData;
 import 'package:crypto_wallet_util/utils.dart';
 import 'package:test/test.dart';
 
 void main() {
   final fixture = File('../crypto_wallet_util/test/eth/evm_transactions.json');
   final vectors = jsonDecode(fixture.readAsStringSync())['transactions'] as List;
+
+  test('a short fixed array survives UR unchanged and cannot be signed by any fallback version', () {
+    const original = '{"types":{"EIP712Domain":[],"Order":[{"name":"indexes","type":"uint256[3]"}]},'
+        '"primaryType":"Order","domain":{},"message":{"indexes":[1,2]}}';
+    final request = EthSignRequestUR.fromMessage(
+      dataType: EthSignDataType.ETH_TYPED_DATA,
+      address: vectors.first['sender'],
+      path: "m/44'/60'/0'/0/0",
+      origin: 'test',
+      xfp: '12345678',
+      signData: utf8.encode(original).toStr(),
+      chainId: 1,
+    );
+    final parsed = EthSignRequestUR.fromUR(ur: UR.decode(request.encode()));
+    final key = dynamicToUint8List('0x${'1'.padLeft(64, '0')}');
+    for (final item in [request, parsed]) {
+      final input = utf8.decode(item.data);
+      expect(input, original);
+      for (final version in [TypedDataVersion.V1, TypedDataVersion.V3, TypedDataVersion.V4]) {
+        expect(
+          () => signTypedData(privateKey: key, jsonData: input, version: version),
+          version == TypedDataVersion.V4 ? throwsA(isA<AbiArrayLengthError>()) : throwsArgumentError,
+        );
+      }
+      expect(utf8.decode(item.data), original);
+    }
+  });
 
   for (final vector in vectors) {
     test('${vector['name']} preserves the signing payload through request and response UR', () {
@@ -27,6 +54,17 @@ void main() {
         xfp: '12345678',
       );
       final parsed = EthSignRequestUR.fromUR(ur: UR.decode(request.encode()));
+      if (vector['preview'] != null) {
+        for (final preview in [request, parsed]) {
+          expect(preview.callKind, EthCallKind.contractCall);
+          expect(preview.selector, tx.data.data.substring(2, 10));
+          expect(preview.to, tx.data.to);
+          expect(preview.value, tx.data.value);
+          expect(preview.tx.data.data, tx.data.data);
+          expect(preview.tx.serialize(sig: false).toHex(), raw);
+          expect(preview.tx.getMessageToSign().toHex(), vector['digest']);
+        }
+      }
       expect(request.data.toHex(), raw);
       expect(parsed.data.toHex(), raw);
       expect(parsed.tx.serialize(sig: false).toHex(), raw);

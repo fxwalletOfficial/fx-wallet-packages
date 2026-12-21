@@ -3,6 +3,105 @@ import 'package:test/test.dart';
 import 'package:crypto_wallet_util/crypto_utils.dart';
 
 void main() {
+  group('confirmation display', () {
+    String word(int value) => value.toRadixString(16).padLeft(64, '0');
+    String padded(String bytes) => bytes.padRight(64, '0');
+
+    Map<String, dynamic> decode(String type, String payload) {
+      final selector = AbiDecoder.compute4BytesSignature('read($type)');
+      return EthDataDecoder.decodeByAbi([
+        {
+          'type': 'function',
+          'name': 'read',
+          'inputs': [{'name': 'value', 'type': type}],
+        }
+      ], selector + payload);
+    }
+
+    void expectFallback(Map<String, dynamic>? result, String data) {
+      expect(result, isNotNull);
+      expect(result!['rawData'], data);
+      expect(result['error'], isNotEmpty);
+      expect(result, isNot(contains('parameters')));
+      expect(result, isNot(contains('stackTrace')));
+    }
+
+    test('unknown or short selectors preserve the complete input on display paths', () {
+      final decoder = EthDataDecoder.mesonBridge;
+      for (final data in ['', '0x', '0x12', '0xDeAdBeeF', '0xdeadbeef1234']) {
+        expect(decoder.getFunctionName(data), isNull);
+        expect(decoder.getFunctionSignature(data), isNull);
+        expectFallback(decoder.decodeParameters(data), data);
+        expectFallback(EthDataDecoder.decodeByAbi([], data), data);
+      }
+    });
+
+    test('truncated, unsupported and non-canonical inputs never produce partial parameters', () {
+      final cases = <String, List<String>>{
+        'uint256': ['', '0', 'z' * 64, word(0) + word(1)],
+        'uint8': [word(256)],
+        'int8': [word(255)],
+        'bool': [word(2)],
+        'address': ['f' * 64],
+        'bytes4': ['f' * 64],
+        'bytes': [word(32), '${word(32)}${word(1)}aa', word(32) + word(33) + word(1), word(0), 'f' * 64],
+        'string': [word(32) + word(1) + padded('ff')],
+        'uint8[]': [word(32) + 'f' * 64, word(32) + word(2) + word(1)],
+        'uint256[3]': [word(1) + word(2)],
+        'fixed128x18': [word(1)],
+      };
+      for (final entry in cases.entries) {
+        final selector = AbiDecoder.compute4BytesSignature('read(${entry.key})');
+        for (final payload in entry.value) {
+          expectFallback(decode(entry.key, payload), selector + payload);
+        }
+      }
+    });
+
+    test('valid zero, empty and negative values remain distinct from missing values', () {
+      dynamic value(String type, String payload) => decode(type, payload)['parameters'].single['value'];
+      expect(value('uint256', word(0)), BigInt.zero);
+      expect(value('int8', 'f' * 64), -BigInt.one);
+      expect(value('bytes', word(32) + word(0)), '0x');
+      expect(value('string', word(32) + word(0)), '');
+      expect(value('uint8[]', word(32) + word(0)), isEmpty);
+      expect(value('uint8[2]', word(1) + word(2)), [BigInt.one, BigInt.two]);
+    });
+
+    test('ethers memo((string,bytes4)[2],bytes3) uses relative offsets, UTF-8 and exact widths', () {
+      const abi = [
+        {
+          'type': 'function',
+          'name': 'memo',
+          'inputs': [
+            {
+              'name': 'items',
+              'type': 'tuple[2]',
+              'components': [
+                {'name': 'text', 'type': 'string'},
+                {'name': 'tag', 'type': 'bytes4'},
+              ],
+            },
+            {'name': 'code', 'type': 'bytes3'},
+          ],
+        }
+      ];
+      final data = '0x1de0cb4b${word(64)}${padded('000102')}${word(64)}${word(192)}'
+          '${word(64)}${padded('11223300')}${word(6)}${padded('e58591e68da2')}'
+          '${word(64)}${padded('aabbccdd')}${word(6)}${padded('e8b7a8e993be')}';
+      final result = EthDataDecoder.decodeByAbi(abi, data);
+      expect(EthDataDecoder.formatParameters(result['parameters']), {
+        'items': [
+          {'text': '兑换', 'tag': '0x11223300'},
+          {'text': '跨链', 'tag': '0xaabbccdd'},
+        ],
+        'code': '0x000102',
+      });
+      final overlap = data.replaceRange(10 + 3 * 64, 10 + 4 * 64, word(64));
+      expectFallback(EthDataDecoder.decodeByAbi(abi, overlap), overlap);
+    });
+  });
+
   final expectedFunctionName = 'swapExactAmountIn';
   final expectedFunctionSignature =
       'swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)';
@@ -140,11 +239,16 @@ void main() {
       expect(result?['function'], 'simpleExecuteSwap');
     });
 
-    test('should decode across bridge data', () {
+    test('Across deposit with an unrecognized suffix keeps the entire call visible', () {
       const data =
           '0xad5425c600000000000000000000000023ab32843d51fd619464d5d4216d27f2b37e911000000000000000000000000023ab32843d51fd619464d5d4216d27f2b37e9110000000000000000000000000af88d065e77c8cc2239327c5edb3a432268e5831000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000f55c800000000000000000000000000000000000000000000000000000000000f48200000000000000000000000000000000000000000000000000000000000002105000000000000000000000000ef1ec136931ab5728b0783fd87d109c9d15d31f10000000000000000000000000000000000000000000000000000000069524e1f0000000000000000000000000000000000000000000000000000000069526a3f0000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000000000000000000000000000000000018000000000000000000000000000000000000000000000000000000000000000001dc0de007f73c0de';
       final result = EthDataDecoder.acrossBridge.decodeParameters(data);
       expect(result?['function'], 'deposit');
+      expect(result?['rawData'], data);
+      expect(result?['error'], isNotEmpty);
+      expect(result?.containsKey('parameters'), isFalse);
+      final withoutSuffix = data.substring(0, data.length - 16);
+      expect(EthDataDecoder.acrossBridge.decodeParameters(withoutSuffix)?['parameters'], isNotEmpty);
     });
 
     test('should decode cctp bridge data', () {

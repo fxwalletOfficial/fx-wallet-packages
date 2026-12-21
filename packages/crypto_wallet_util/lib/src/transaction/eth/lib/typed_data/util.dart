@@ -177,7 +177,8 @@ class TypedDataUtil {
           return ['bytes32', getKeccakDigest(value)];
         }
 
-        if (type.lastIndexOf(']') == type.length - 1) {
+        if (AbiUtil.isArray(type)) {
+          AbiUtil.validateArray(type, value);
           final parsedType = type.substring(0, type.lastIndexOf('['));
           final typeValuePairs =
               value.map((item) => encodeField(name, parsedType, item)).toList();

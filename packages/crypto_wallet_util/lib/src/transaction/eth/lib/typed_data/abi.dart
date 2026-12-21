@@ -6,9 +6,21 @@ import 'package:convert/convert.dart' show hex;
 
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 
+/// A caller can stop signing and ask the originating app to supply a complete array.
+class AbiArrayLengthError extends ArgumentError {
+  final int expected;
+  final int actual;
+
+  AbiArrayLengthError(String type, this.expected, this.actual)
+      : super('Expected $expected items for $type, received $actual. Return to the original app to correct the request.');
+}
+
 /// Function for encode eth function, support [rawEncode], [encodeSingle].
 class AbiUtil {
   static Uint8List rawEncode(List<String> types, values) {
+    if (types.length != values.length) {
+      throw ArgumentError('Number of types does not match the number of values');
+    }
     var output = BytesBuffer();
     var data = BytesBuffer();
 
@@ -47,6 +59,14 @@ class AbiUtil {
     return output.toBytes();
   }
 
+  static void validateArray(String type, dynamic value) {
+    if (value is! List) throw ArgumentError('Expected an array for $type');
+    final size = parseTypeArray(type);
+    if (size is int && value.length != size) {
+      throw AbiArrayLengthError(type, size, value.length);
+    }
+  }
+
   static Uint8List encodeSingle(String type, dynamic arg) {
     var size;
 
@@ -66,25 +86,19 @@ class AbiUtil {
     }
 
     if (isArray(type)) {
-      // this part handles fixed-length ([2]) and variable length ([]) arrays
-      // NOTE: we catch here all calls to arrays, that simplifies the rest
-      if (arg is! List) throw ArgumentError('Not an array?');
-
+      validateArray(type, arg);
       size = parseTypeArray(type);
-      if (size != 'dynamic' && size != 0 && arg.length > size)
-        throw ArgumentError('Elements exceed array size: $size');
 
-      var ret = BytesBuffer();
+      final ret = BytesBuffer();
       type = type.substring(0, type.lastIndexOf('['));
-      if (arg is String) arg = jsonDecode(arg as String);
 
       if (size == 'dynamic') {
         var length = encodeSingle('uint256', arg.length);
         ret.add(length);
       }
-      arg.forEach((v) {
+      for (final v in arg as List) {
         ret.add(encodeSingle(type, v));
-      });
+      }
       return ret.toBytes();
     } else if (type == 'bytes') {
       arg = dynamicToUint8List(arg);
@@ -167,19 +181,17 @@ class AbiUtil {
     // pass in bitsize = null if use default bitsize
     var size, num;
     if (isArray(type)) {
-      var subType = type.replaceAll('/[.*?]/', '');
-      if (!isArray(subType)) {
-        var arraySize = parseTypeArray(type);
-        if (arraySize != 'dynamic' &&
-            arraySize != 0 &&
-            value.length > arraySize) {
-          throw ArgumentError('Elements exceed array size: $arraySize');
+      validateArray(type, value);
+      final subType = type.substring(0, type.lastIndexOf('['));
+      final ret = BytesBuffer();
+      for (final v in value as List) {
+        // Packed array elements still occupy a full word for static scalar types.
+        if (isArray(subType) || subType == 'bytes' || subType == 'string') {
+          ret.add(solidityHexValue(subType, v, 256));
+        } else {
+          ret.add(encodeSingle(subType, v));
         }
       }
-      var ret = BytesBuffer();
-      value?.forEach((v) {
-        ret.add(solidityHexValue(subType, v, 256));
-      });
       return ret.toBytes();
     } else if (type == 'bytes') {
       return value;
