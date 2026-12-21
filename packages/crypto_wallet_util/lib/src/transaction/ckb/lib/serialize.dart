@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:crypto_wallet_util/src/transaction/ckb/tx_data.dart';
 import 'package:crypto_wallet_util/src/utils/hex.dart';
 
@@ -51,7 +53,7 @@ class Serializer {
   static Table serializeScript(Script script) {
     return Table([
       Byte32.fromHex(script.codeHash!),
-      Byte1.fromHex(Script.Data == script.hashType ? '00' : '01'),
+      Byte1(Uint8List.fromList([hashTypeToCode(script.hashType)])),
       script.args != null
           ? Bytes.fromHex(script.args!)
           : Empty() as SerializeType<dynamic>

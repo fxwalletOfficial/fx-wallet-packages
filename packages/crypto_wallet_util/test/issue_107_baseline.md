@@ -1,5 +1,7 @@
 # #107 第一批 SDK 验收记录
 
+历史恢复、CKB、LTC 和 App 双端补验见[第二批记录](issue_107_recovery.md)。下文仅记录第一批交付。
+
 本次验证密钥处理、随机字节和收款地址格式。旧版取自 [主分支 b3fa2fb](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b3fa2fbddf32f174786de161108dd49527be7c08)，修复版为本文所在提交。主分支、`e12cd9a` 与修复版对照 8 个文件共 314 项，较早六个提交沿用前 7 个文件共 285 项的记录。网络回归的 8 项测试按修复前版本分别列出。各版的包版本均为 2.2.0，使用相同的依赖锁文件和本目录的测试。环境为 Windows、Dart 3.13.7、test 1.31.1、blockchain_utils 6.0.0。
 
 | 同一套测试 | 旧版 | 修复版 |

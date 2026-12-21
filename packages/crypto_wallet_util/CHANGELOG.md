@@ -3,6 +3,11 @@
 ## [Unreleased]
 ### Fixed
 
+- CKB accepts short, legacy full and Bech32m full addresses on the selected network. LTC Taproot uses the configured network prefix.
+- CKB recovery preserves the recorded address format and checks the complete lock. CKB, LTC and FIL configuration lookups isolate each wallet's network settings.
+- Filecoin checks ID bounds and validates actor and BLS recipients on their original network.
+- Default recovery accepts valid non-English BIP39 input verbatim and preserves Sia's recovery format. Ambiguous legacy spellings and Unicode changes require an explicit choice. See the [recovery guide](test/issue_107_recovery.md) before upgrading.
+- CKB serialization preserves the existing `data1` hash type and rejects unsupported types such as `data2`.
 - XRP accepts raw private keys with leading zeros. ETH derives addresses from the supplied public key.
 - Wallets copy key buffers on import and export. Random bytes cover all 256 values. BIP39 validates entropy size in release builds.
 - Address validation checks the decoded length of SOL addresses and the checksums of TRX, XRP and FIL addresses.

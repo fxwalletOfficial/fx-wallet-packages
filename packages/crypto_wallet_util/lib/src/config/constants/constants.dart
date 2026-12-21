@@ -69,6 +69,7 @@ const ICP_PATH = "m/44'/223'/0'/0/0";
 
 /// CKB_PREFIX: ckb;
 const CKB_PREFIX = 'ckb';
+const CKB_TESTNET_PREFIX = 'ckt';
 
 /// ATOM_PREFIX: cosmos;
 const ATOM_PREFIX = 'cosmos';
@@ -131,9 +132,10 @@ const String ICP_ADDRESS_REG = r'^[0-9a-fA-F]{64}$';
 /// COMMON_REG: ```^[?()=#~+%@.:\-_a-zA-Z0-9]+$```
 const String COMMON_REG = r'^[?()=#~+%@.:\-_a-zA-Z0-9]+$';
 
-/// Native secp256k1 and delegated EAM addresses, before checksum validation.
-const String FILECOIN_MAINNET_REG = r'^f(?:1|410f)[a-z2-7]{39}$';
-const String FILECOIN_TESTNET_REG = r'^t(?:1|410f)[a-z2-7]{39}$';
+/// ID, secp256k1, actor, BLS and delegated EAM addresses before payload checks.
+const _filecoinAddress = r'(?:0(?:0|[1-9][0-9]{0,18})|(?:[12]|410f)[a-z2-7]{39}|3[a-z2-7]{84})$';
+const String FILECOIN_MAINNET_REG = '^f$_filecoinAddress';
+const String FILECOIN_TESTNET_REG = '^t$_filecoinAddress';
 
 /// ALEO_REG: ```^aleo1[a-z0-9]{58}$```
 const String ALEO_REG = r'^aleo1[a-z0-9]{58}$';

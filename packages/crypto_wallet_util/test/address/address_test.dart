@@ -67,12 +67,28 @@ void main() {
 
     test('XRP validation leaves the existing mnemonic derivation for each spelling unchanged', () async {
       const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
-      expect((await getMnemonicWallet('XRP', mnemonic)).address, 'rLqBGSKuXnyY7o8jxTnqGCF71XKYYWe2bw');
+      const original = 'rLqBGSKuXnyY7o8jxTnqGCF71XKYYWe2bw';
+      expect((await restoreLegacyMnemonicWallet('XRP', mnemonic, expectedAddress: original)).address, original);
       expect((await getMnemonicWallet('xrp', mnemonic)).address, 'rHsMGQEkVNJmpGWs8XUBoTBiAAbwxZN5v3');
     });
   });
 
   group('Filecoin network validation', () {
+    test('historical ID, actor and BLS recipients retain network and payload checks', () {
+      // Synthetic payloads 00..13 and 00..2f; checksums independently computed with hashlib.blake2b.
+      const actor = '2aaaqeayeaudaocajbifqydiob4ibceqtuzr55aq';
+      const bls = '3aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypsaijcemsckjrhfausukzmfuxc7xayzmkq';
+      for (final (network, other, config) in [('f', 't', FILChain().mainnet), ('t', 'f', FILChain().testnet)]) {
+        for (final body in ['01000', '09223372036854775807', actor, bls]) {
+          expect(AddressUtils.checkAddressValid('$network$body', config), isTrue);
+          expect(AddressUtils.checkAddressValid('$other$body', config), isFalse);
+        }
+        for (final body in ['0', '001', '09223372036854775808', '1${actor.substring(1)}', '${bls.substring(0, bls.length - 1)}a']) {
+          expect(AddressUtils.checkAddressValid('$network$body', config), isFalse);
+        }
+      }
+    });
+
     const native = '16sy2zmxgry3qksg6vsieyr4eztv2wsb6yxy6gua';
     const delegated = '410fnoxwr77ghbwugw5g2jjstezrezhbi62cdqsv4ua';
     const evm = '0x23ab32843d51fd619464d5D4216d27F2b37e9110';

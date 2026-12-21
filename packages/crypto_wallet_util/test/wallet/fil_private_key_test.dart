@@ -113,8 +113,8 @@ void main() {
   test('private key import leaves the existing FIL mnemonic derivation unchanged', () async {
     const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
     expect((await getMnemonicWallet('fil', mnemonic)).address, 'f1qode47ievxlxzk6z2viuovedabmn3tq6t57uqhq');
-    final wallet = await getMnemonicWallet('FIL', mnemonic);
     const originalAddress = 'fq5uckhvekgw2zedr76sckv2mpcer4c5he7bboa';
+    final wallet = await restoreLegacyMnemonicWallet('FIL', mnemonic, expectedAddress: originalAddress);
     expect(wallet.address, originalAddress);
     expect(() => wallet.initFromPrivateKey(Uint8List(32)..last = 1), throwsA(isA<Error>()));
     expect(wallet.address, originalAddress);

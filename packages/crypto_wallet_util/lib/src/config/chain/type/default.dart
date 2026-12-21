@@ -11,6 +11,23 @@ class DefaultChain extends ConfChain {
 
   static WalletSetting _setting(String? requestedName, {required bool testnet}) {
     final name = requestedName?.toLowerCase();
+    // Mixed-case CKB and LTC Taproot settings historically derived accounts on BTC_PATH.
+    if (name == 'ltc') {
+      final chain = LTCChain();
+      return WalletSetting(
+        bip44Path: BTC_PATH,
+        addressType: AddressType.BTC,
+        networkType: (testnet ? chain.testnet : chain.mainnet).networkType,
+      );
+    }
+    if (name == 'ckb') {
+      return WalletSetting(
+        bip44Path: BTC_PATH,
+        addressType: AddressType.BECH32,
+        bech32Length: 42,
+        prefix: testnet ? CKB_TESTNET_PREFIX : CKB_PREFIX,
+      );
+    }
     // Do not populate networkType or change the path used by existing mnemonic wallets.
     final bitcoinChain = switch (name) {
       'btc' || 'taproot' => BTCChain(),
