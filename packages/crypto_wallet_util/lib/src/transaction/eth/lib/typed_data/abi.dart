@@ -177,6 +177,34 @@ class AbiUtil {
     return ret.toBytes();
   }
 
+  // V1 packed arrays use a full word per static element. Validate the declared
+  // type before encodeSingle can coerce the value or pad it to 32 bytes.
+  static Uint8List _encodePackedArrayElement(String type, dynamic value) {
+    if (isArray(type) || type == 'bytes' || type == 'string') {
+      return solidityHexValue(type, value, 256);
+    }
+    if (type == 'bool' && value is! bool) {
+      throw ArgumentError('Expected a boolean array element');
+    }
+    if (type.startsWith('bytes')) {
+      final width = parseTypeN(type);
+      final valid = value is String
+          ? isHexString(complete0xHex(value), length: width)
+          : value is List<int> && value.length == width && value.every((byte) => byte >= 0 && byte <= 255);
+      if (type != 'bytes$width' || !valid) {
+        throw ArgumentError('Expected exactly $width bytes for $type array element');
+      }
+    }
+    if (type.startsWith('int')) {
+      final number = parseNumber(value);
+      if (number.bitLength >= parseTypeN(type)) {
+        throw ArgumentError('Signed array element exceeds $type range');
+      }
+      return encodeSingle(type, number);
+    }
+    return encodeSingle(type, value);
+  }
+
   static Uint8List solidityHexValue(String type, value, bitsize) {
     // pass in bitsize = null if use default bitsize
     var size, num;
@@ -185,12 +213,7 @@ class AbiUtil {
       final subType = type.substring(0, type.lastIndexOf('['));
       final ret = BytesBuffer();
       for (final v in value as List) {
-        // Packed array elements still occupy a full word for static scalar types.
-        if (isArray(subType) || subType == 'bytes' || subType == 'string') {
-          ret.add(solidityHexValue(subType, v, 256));
-        } else {
-          ret.add(encodeSingle(subType, v));
-        }
+        ret.add(_encodePackedArrayElement(subType, v));
       }
       return ret.toBytes();
     } else if (type == 'bytes') {

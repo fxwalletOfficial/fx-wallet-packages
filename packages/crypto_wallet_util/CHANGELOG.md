@@ -15,6 +15,7 @@
 - EIP-7702 authorization signing requires a matching signer address. Pass the current authority nonce with a payer, or the effective nonce when omitting the payer. Unsigned authorization placeholders are preview-only.
 - EthDataDecoder decodes arrays, nested tuples, fixed bytes and UTF-8 strings. Unknown, unsupported or malformed calls return an error and the complete original calldata in rawData.
 - ABI encoding and EIP-712 V4 hashing reject fixed arrays with missing or extra elements. Callers can catch AbiArrayLengthError before signing.
+- V1 typed data arrays require boolean values for bool, exactly N bytes for bytesN, and signed integers within the declared range.
 
 ## [2.2.0] - 2026-10-21
 ### Changed
