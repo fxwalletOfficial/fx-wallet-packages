@@ -120,32 +120,39 @@ class PSBT {
   /// @nodoc
   DerivationPath? derivationPath;
 
-  /// Get the fee of the transaction.
+  /// Resolve the spent output. A Legacy signature alone cannot authenticate
+  /// the amount when both UTXO records are present. Always check the parent
+  /// hash in that case. [checkParentHash] also checks parent-only inputs.
+  TransactionOutput getInputUtxo(int i, {bool checkParentHash = false}) {
+    final parent = inputs[i].previousTransaction;
+    final witness = inputs[i].witnessUtxo;
+    if (parent == null) {
+      if (witness == null) throw FormatException('Missing UTXO for input $i');
+      return witness;
+    }
+
+    final outpoint = unsignedTransaction!.inputs[i];
+    if ((checkParentHash || witness != null) && parent.transactionHash != outpoint.transactionHash) {
+      throw FormatException('Incorrect previous transaction for input $i');
+    }
+    if (outpoint.index >= parent.outputs.length) {
+      throw FormatException('Invalid previous output index for input $i');
+    }
+    final output = parent.outputs[outpoint.index];
+    // The serialized output includes both the amount and the locking script.
+    if (witness != null && witness.serialize() != output.serialize()) {
+      throw FormatException('Conflicting witness UTXO for input $i');
+    }
+    return output;
+  }
+
+  /// Throws [FormatException] if the supplied UTXO records disagree.
   int get fee => () {
         int totalInput = 0;
         int totalOutput = 0;
 
         for (int i = 0; i < inputs.length; i++) {
-          PsbtInput input = inputs[i];
-
-          if (input.witnessUtxo != null) {
-            //  witnessUtxo (PSBT key type 01)
-            int amount = input.witnessUtxo!.amount;
-            totalInput += amount;
-          } else if (input.previousTransaction != null) {
-            // nonWitnessUtxo (PSBT key type 00)
-            Transaction prevTx = input.previousTransaction!;
-            int outputIndex = unsignedTransaction!.inputs[i].index;
-            if (outputIndex < prevTx.outputs.length) {
-              int amount = prevTx.outputs[outputIndex].amount;
-              totalInput += amount;
-            } else {
-              throw Exception(
-                  'Invalid output index $outputIndex in previous transaction');
-            }
-          } else {
-            throw Exception('No UTXO information found for input $i');
-          }
+          totalInput += getInputUtxo(i).amount;
         }
 
         for (int i = 0; i < unsignedTransaction!.outputs.length; i++) {
@@ -669,30 +676,8 @@ class PSBT {
             inputs[i].taprootKeySpendSignature!, inputs[i].taprootInternalKey!);
       }
 
-      final isP2wpkh = addressType == BtcAddressType.p2wpkh;
-      final parent = inputs[i].previousTransaction;
-      final witness = inputs[i].witnessUtxo;
-      final String utxo;
-      if (parent != null && (isP2wpkh || witness == null)) {
-        final outpoint = unsignedTransaction!.inputs[i];
-        if (isP2wpkh && parent.transactionHash != outpoint.transactionHash) {
-          throw FormatException('Incorrect previous transaction for input $i');
-        }
-        if (outpoint.index >= parent.outputs.length) {
-          throw Exception('Invalid previous output index');
-        }
-        utxo = parent.outputs[outpoint.index].serialize();
-        // When both UTXOs are supplied, the amount and locking script must agree.
-        if (witness != null && witness.serialize() != utxo) {
-          throw FormatException('Conflicting witness UTXO for input $i');
-        }
-      } else if (witness != null) {
-        utxo = witness.serialize();
-      } else {
-        throw Exception('Missing UTXO information');
-      }
-
-      if (!signedTransaction.validateSignature(i, utxo, addressType)) {
+      final utxo = getInputUtxo(i, checkParentHash: addressType == BtcAddressType.p2wpkh);
+      if (!signedTransaction.validateSignature(i, utxo.serialize(), addressType)) {
         throw Exception('Invalid Signatures');
       }
     }

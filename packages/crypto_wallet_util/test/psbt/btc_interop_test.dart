@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:crypto_wallet_util/crypto_utils.dart' show BtcCoin, PSBTSigner, PsbtTxData, PsbtTxSigner;
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart' as btc;
 import 'package:crypto_wallet_util/src/forked_lib/psbt/psbt.dart';
+import 'package:crypto_wallet_util/src/forked_lib/psbt/transaction/transaction_output.dart';
 import 'package:hex/hex.dart';
 import 'package:test/test.dart';
 
@@ -113,6 +114,57 @@ void main() {
         }
       });
     }
+  }
+
+  for (final scenario in ['parent only', 'matching', 'amount', 'script', 'wrong parent']) {
+    test('legacy checks original prevouts: $scenario', () {
+      final vector = vectors['legacy'];
+      final request = PSBT.parse(vector['unsigned']);
+      final input = request.psbtMap['inputs'][1] as Map<String, String>;
+      final parent = request.inputs[1].previousTransaction!;
+      final output = parent.outputs[request.unsignedTransaction!.inputs[1].index];
+      expect(output.amount, 60001);
+
+      if (scenario != 'parent only') {
+        final witness = TransactionOutput.parse((scenario == 'script' ? parent.outputs.first : output).serialize());
+        witness.setAmount(scenario == 'amount' ? 59001 : output.amount);
+        if (scenario == 'script') expect(witness.scriptPubKey.serialize(), isNot(output.scriptPubKey.serialize()));
+        input['01'] = witness.serialize();
+        if (scenario == 'wrong parent') {
+          parent.outputs.first.setAmount(parent.outputs.first.amount + 1);
+          input['00'] = parent.serialize();
+        }
+      }
+
+      // Keep the device response unchanged. Only the original request contains the extra UTXO.
+      final original = request.serialize();
+      final signer = PSBTSigner(vector['response'], legacyRequest(original));
+      final signed = PsbtTxData.fromHash(original);
+      final response = PSBT.parse(vector['response']);
+      for (var i = 0; i < response.inputs.length; i++) {
+        final partial = response.inputs[i].partialSigs!;
+        signed.psbt.addSignature(i, partial[0], partial[1]);
+      }
+
+      final verifier = PsbtTxSigner(BtcCoin(), signed);
+      String assemble() => signed.psbt.getSignedTransaction(BtcAddressType.p2pkh).serialize();
+      if (scenario == 'parent only' || scenario == 'matching') {
+        expect(signed.fee, 1000);
+        expect(verifier.verify(), isTrue);
+        expect(assemble(), vector['signed']);
+        expect(signer.sign(), vector['signed']);
+      } else {
+        expect(verifier.verify(), isFalse);
+        expect(assemble, throwsFormatException);
+        expect(signer.sign, throwsFormatException);
+        expect(() => signed.fee, throwsFormatException);
+
+        final local = PsbtTxData.fromHash(original);
+        expect(PsbtTxSigner(BtcCoin.fromPrivateKey(secret), local).sign, throwsFormatException);
+        expect(local.psbt.inputs.every((input) => input.partialSigs!.isEmpty), isTrue);
+        expect(local.isSigned, isFalse);
+      }
+    });
   }
 
   final native = vectors['native'];
