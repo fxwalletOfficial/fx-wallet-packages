@@ -16,11 +16,12 @@ enum AddressType { LONG, SHORT }
 
 /// RFC 0021. The format byte selects both the payload layout and the checksum.
 List<int> decodeCkbAddress(String address, {String? prefix}) {
-  if (address.length < 6 || address.length > MAX_LENGTH || !address.startsWith('1q', 3)) {
+  if (address.length < 6 || address.length > MAX_LENGTH || address[3] != '1' || address[4].toLowerCase() != 'q') {
     throw ArgumentError('Invalid CKB address');
   }
   // All supported formats start with five zero bits. The next word contains the remaining three bits.
-  final format = charset.indexOf(address[5]) >> 2;
+  // Read the format case-insensitively, but let the decoder reject mixed case in the original input.
+  final format = charset.indexOf(address[5].toLowerCase()) >> 2;
   final decoded = bech32.decode(address, maxLength: MAX_LENGTH, encoding: format == 0 ? 'bech32m' : 'bech32');
   if ((decoded.hrp != CKB_PREFIX && decoded.hrp != CKB_TESTNET_PREFIX) || (prefix != null && decoded.hrp != prefix)) {
     throw ArgumentError('Unexpected CKB network');

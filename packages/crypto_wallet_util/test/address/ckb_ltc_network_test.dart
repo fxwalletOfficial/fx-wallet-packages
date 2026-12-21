@@ -61,6 +61,27 @@ void main() {
       }
     });
 
+    test('CKB $network accepts uppercase QR addresses for the same lock but rejects mixed case', () {
+      final other = testnet ? chain.mainnet : chain.testnet;
+      for (final address in addresses) {
+        final type = address == addresses.first ? locks.AddressType.SHORT : locks.AddressType.LONG;
+        final upper = address.toUpperCase();
+        final script = locks.Script.fromAddress(address, type, prefix: config.prefix);
+        expect(AddressUtils.checkAddressValid(upper, config), isTrue);
+        expect(checkBech32(upper, prefix: config.prefix), isTrue);
+        expect(locks.Script.fromAddress(upper, type, prefix: config.prefix).toJson(), script.toJson());
+        expect(checkBech32(upper, prefix: other.prefix), isFalse);
+        expect(() => locks.Script.fromAddress(upper, type, prefix: other.prefix), throwsArgumentError);
+
+        final mixed = address[0] + upper.substring(1);
+        final broken = '${upper.substring(0, upper.length - 1)}Q';
+        for (final invalid in [mixed, broken]) {
+          expect(checkBech32(invalid, prefix: config.prefix), isFalse);
+          expect(() => locks.Script.fromAddress(invalid, type, prefix: config.prefix), throwsA(anything));
+        }
+      }
+    });
+
     test('LTC Taproot $network generation and validation agree', () {
       final ltcChain = getChainConfig('ltc');
       final setting = testnet ? ltcChain.testnet : ltcChain.mainnet;

@@ -148,6 +148,7 @@ void main() {
     final test = await getMnemonicWallet('ckb', mnemonic, walletSetting: chain.testnet);
     expect(test.address, 'ckt1qyqpjmmvrusl0klsm7q52wdcgqzelt96lsjq3xmkmn');
     expect(test.publicKey, recovered.publicKey);
+    await expectLater(restoreLegacyMnemonicWallet('ckb', mnemonic, expectedAddress: original.toUpperCase()), throwsStateError);
     await expectLater(restoreLegacyMnemonicWallet('ckb', mnemonic, expectedAddress: original, walletSetting: chain.testnet), throwsStateError);
   });
 
