@@ -1,6 +1,9 @@
+import 'package:blockchain_utils/blockchain_utils.dart' show Bip39Mnemonic, Bip39MnemonicValidator;
 import 'package:crypto_wallet_util/src/config/config.dart';
 import 'package:crypto_wallet_util/src/type/type.dart';
+import 'package:crypto_wallet_util/src/utils/bip39/bip39.dart';
 import 'package:crypto_wallet_util/wallets.dart';
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 /// Here is provided a suite of methods for the swift generation of [WalletType].
 /// You can utilize the [Wallet] enumerated to generate the corresponding wallets,
@@ -36,11 +39,65 @@ enum Wallet {
   NONE,
 }
 
+/// Restore a wallet without silently redirecting an existing account.
+///
+/// Set [standard] explicitly for a new import that uses canonical names and
+/// NFKD with the English BIP39 list. Default recovery also accepts valid
+/// non-English phrases verbatim. For ambiguous inputs, use [restoreLegacyMnemonicWallet].
+/// An explicit [walletSetting] always takes precedence over name resolution.
 Future<WalletType> getMnemonicWallet(
   String coin,
   String mnemonic, {
   WalletSetting? walletSetting,
+  bool standard = false,
 }) async {
+  final name = switch (coin.toLowerCase()) {
+    'kas' => 'kaspa',
+    'kls' => 'karlsen',
+    final name => name,
+  };
+  final wallet = getWallet(name);
+  final normalized = unicode.nfkd(mnemonic);
+  // SOL's old fallback was invalid. Default DOT uses sr25519 and never consults the BIP44 path.
+  if (!standard && walletSetting == null && coin != name && wallet != Wallet.SOL && wallet != Wallet.DOT) {
+    final old = getChainConfig(coin).mainnet;
+    final setting = getChainConfig(name).mainnet;
+    if (old.bip44Path != setting.bip44Path || old.prefix != setting.prefix) {
+      throw ArgumentError('Ambiguous historical chain name. Choose standard import or verify the original account.');
+    }
+  }
+  if (!standard && mnemonic != normalized) {
+    throw ArgumentError('Mnemonic normalization changes the input. Choose standard import or verify the original account.');
+  }
+  // Sia also supports its own 28/29-word recovery format.
+  final sia = (wallet == Wallet.SC || wallet == Wallet.SCP) && const {28, 29}.contains(normalized.split(' ').length);
+  if (!sia && !BIP39.validateMnemonic(normalized)) {
+    // The multilingual validator folds whitespace. Never validate one phrase and derive from a different one.
+    if (standard || Bip39Mnemonic.fromString(mnemonic).toStr() != mnemonic || !Bip39MnemonicValidator().isValid(mnemonic)) {
+      throw const FormatException('Invalid mnemonic');
+    }
+  }
+  return _deriveMnemonicWallet(name, normalized, walletSetting);
+}
+
+/// Replay the original spelling, bytes and optional saved derivation settings.
+/// Never return a wallet that does not match the locally recorded [expectedAddress].
+Future<WalletType> restoreLegacyMnemonicWallet(
+  String coin,
+  String mnemonic, {
+  required String expectedAddress,
+  WalletSetting? walletSetting,
+}) async {
+  if (expectedAddress.isEmpty) throw ArgumentError('Missing original address');
+  if (getWallet(coin) == Wallet.CKB) {
+    return CkbCoin.restoreMnemonic(mnemonic, walletSetting ?? getChainConfig(coin).mainnet, expectedAddress);
+  }
+  final wallet = await _deriveMnemonicWallet(coin, mnemonic, walletSetting);
+  if (wallet.address != expectedAddress) throw StateError('Restored account does not match the original address');
+  return wallet;
+}
+
+Future<WalletType> _deriveMnemonicWallet(String coin, String mnemonic, WalletSetting? walletSetting) {
   final wallet = getWallet(coin);
   final setting = walletSetting ?? getChainConfig(coin).mainnet;
   switch (wallet) {

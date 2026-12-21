@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto_wallet_util/src/config/constants/constants.dart' show CKB_PREFIX, CKB_TESTNET_PREFIX;
 import 'package:crypto_wallet_util/src/utils/bech32/bech32.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 
@@ -9,9 +10,31 @@ const CKB_CODE_HASH =
     '9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8';
 const SHORT_ID = 0;
 const MAX_LENGTH = 1023;
-const PREFIX = 'ckb';
+const PREFIX = CKB_PREFIX;
 
 enum AddressType { LONG, SHORT }
+
+/// RFC 0021. The format byte selects both the payload layout and the checksum.
+List<int> decodeCkbAddress(String address, {String? prefix}) {
+  if (address.length < 6 || address.length > MAX_LENGTH || !address.startsWith('1q', 3)) {
+    throw ArgumentError('Invalid CKB address');
+  }
+  // All supported formats start with five zero bits. The next word contains the remaining three bits.
+  final format = charset.indexOf(address[5]) >> 2;
+  final decoded = bech32.decode(address, maxLength: MAX_LENGTH, encoding: format == 0 ? 'bech32m' : 'bech32');
+  if ((decoded.hrp != CKB_PREFIX && decoded.hrp != CKB_TESTNET_PREFIX) || (prefix != null && decoded.hrp != prefix)) {
+    throw ArgumentError('Unexpected CKB network');
+  }
+  final data = convertBits(decoded.data, 5, 8, strictMode: true);
+  final valid = data.isNotEmpty && switch (data.first) {
+    0x00 => data.length >= 34 && const {0, 1, 2}.contains(data[33]),
+    0x01 => data.length == 22 && data[1] <= 2,
+    0x02 || 0x04 => data.length >= 33,
+    _ => false,
+  };
+  if (!valid) throw ArgumentError('Invalid CKB payload');
+  return data;
+}
 
 /// Provides data types required in [CkbTxData]
 class CellDep {
@@ -117,31 +140,23 @@ class Script {
         {'code_hash': codeHash, 'args': args, 'hash_type': hashType});
   }
 
-  factory Script.fromAddress(address, AddressType addressType) {
-    switch (addressType) {
-      case AddressType.LONG:
-        // 1,32,1,20
-        final bechDecode =
-            bech32.decode(address, maxLength: MAX_LENGTH, encoding: 'bech32m');
-        final data = convertBits(bechDecode.data, 5, 8);
-        final codeHash = dynamicToString(data.sublist(1, 33));
-        if (bechDecode.hrp != PREFIX || codeHash != CKB_CODE_HASH) {
-          throw ArgumentError('address error');
-        }
-        final hashType = codeToHashType(data.sublist(33, 34).first);
-        final arg = dynamicToString(data.sublist(34, 54));
-        return Script(hashType: hashType, args: arg, codeHash: codeHash);
-      case AddressType.SHORT:
-        // 1,1,20
-        final bechDecode = bech32.decode(address, maxLength: MAX_LENGTH);
-        final data = convertBits(bechDecode.data, 5, 8);
-        if (bechDecode.hrp != PREFIX || data[1] != SHORT_ID) {
-          throw ArgumentError('address error');
-        }
-        final arg = dynamicToString(data.sublist(2, 22));
-        return Script(
-            hashType: Script.Type, args: arg, codeHash: CKB_CODE_HASH);
+  /// Parse a standard secp256k1 lock without truncating arguments from a different script.
+  factory Script.fromAddress(String address, AddressType addressType, {String? prefix}) {
+    final data = decodeCkbAddress(address, prefix: prefix);
+    if (addressType == AddressType.SHORT) {
+      if (data.first != 0x01 || data[1] != SHORT_ID) throw ArgumentError('Unsupported CKB short address');
+      return Script(hashType: Type, args: dynamicToString(data.sublist(2)), codeHash: CKB_CODE_HASH);
     }
+    final offset = data.first == 0x00 ? 34 : 33;
+    if (data.length != offset + 20 || dynamicToString(data.sublist(1, 33)) != CKB_CODE_HASH) {
+      throw ArgumentError('Unsupported CKB lock');
+    }
+    final hashType = switch (data.first) {
+      0x00 => codeToHashType(data[33]),
+      0x04 => Type,
+      _ => Data,
+    };
+    return Script(hashType: hashType, args: dynamicToString(data.sublist(offset)), codeHash: CKB_CODE_HASH);
   }
 }
 

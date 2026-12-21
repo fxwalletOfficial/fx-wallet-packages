@@ -52,7 +52,7 @@ ConfChain getChainConfig(String name) {
   if (BTCB2Chain.matchesName(name)) return BTCB2Chain();
   for (final chainConfig in chainConfigs) {
     if (chainConfig.name == name) {
-      return chainConfig;
+      return _walletConfig(chainConfig);
     }
   }
   // Preserve the original derivation fallback while retaining the name for validation and FIL private key imports.
@@ -63,8 +63,17 @@ ConfChain getChainConfig(String name) {
 ConfChain getChainConfigByBip44Path(String bip44Path) {
   for (final chainConfig in chainConfigs) {
     if (chainConfig.mainnet.bip44Path == bip44Path) {
-      return chainConfig;
+      return _walletConfig(chainConfig);
     }
   }
   return DefaultChain();
 }
+
+// These wallets read mutable network parameters whenever their address is requested.
+// A lookup must not let one import change other wallets or the validation registry.
+ConfChain _walletConfig(ConfChain chain) => switch (chain) {
+  CKBChain() => CKBChain(),
+  LTCChain() => LTCChain(),
+  FILChain() => FILChain(),
+  _ => chain,
+};

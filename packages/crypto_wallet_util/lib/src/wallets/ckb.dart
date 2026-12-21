@@ -1,18 +1,21 @@
 import 'dart:typed_data';
 
+import 'package:crypto_wallet_util/src/config/chain/bech32/ckb.dart';
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/transaction/ckb/lib/ckb_lib.dart' as ckb;
 import 'package:crypto_wallet_util/src/utils/bech32/bech32.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'package:crypto_wallet_util/src/config/constants/constants.dart';
 
+enum _AddressFormat { short, full, legacyFull }
+
 /// Create a **ckb** wallet using mnemonic or private key,
 /// with a signature algorithm of [EcdaSignature] and an address type of [bech32]
 class CkbCoin extends WalletType {
-  final _default = WalletSetting(bip44Path: CKB_PATH);
   WalletSetting? setting;
+  _AddressFormat _format = _AddressFormat.short;
   CkbCoin({setting}) {
-    this.setting = setting ?? _default;
+    this.setting = setting ?? CKBChain().mainnet;
   }
 
   static Future<CkbCoin> fromMnemonic(String mnemonic,
@@ -28,6 +31,19 @@ class CkbCoin extends WalletType {
     return wallet;
   }
 
+  /// Preserve the recorded representation only for this exact network, key and type-hash lock.
+  static Future<CkbCoin> restoreMnemonic(String mnemonic, WalletSetting setting, String expectedAddress) async {
+    final wallet = await fromMnemonic(mnemonic, setting);
+    final args = wallet.pubKeyToArg(wallet.publicKey);
+    for (final format in _AddressFormat.values) {
+      if (wallet._encode(args, format) == expectedAddress) {
+        wallet._format = format;
+        return wallet;
+      }
+    }
+    throw StateError('Restored account does not match the original address');
+  }
+
   @override
   Future<Uint8List> mnemonicToPrivateKey(String mnemonic) async {
     return HDWallet.bip32DerivePath(mnemonic, setting!.bip44Path);
@@ -40,8 +56,7 @@ class CkbCoin extends WalletType {
 
   @override
   String publicKeyToAddress(Uint8List publicKey) {
-    final hash = pubKeyToArg(publicKey);
-    return argToAddress(hash);
+    return _encode(pubKeyToArg(publicKey), _format);
   }
 
   @override
@@ -56,9 +71,7 @@ class CkbCoin extends WalletType {
   }
 
   String toLongAddress() {
-    final script = ckb.Script.fromAddress(address, ckb.AddressType.SHORT);
-    return argToAddress(dynamicToUint8List(script.args),
-        addressType: ckb.AddressType.LONG);
+    return argToAddress(pubKeyToArg(publicKey), addressType: ckb.AddressType.LONG);
   }
 
   Uint8List pubKeyToArg(Uint8List publicKey) {
@@ -70,23 +83,19 @@ class CkbCoin extends WalletType {
   String argToAddress(Uint8List hash,
       {String hashType = ckb.Script.Type,
       ckb.AddressType addressType = ckb.AddressType.SHORT}) {
-    List<int> data = [];
-    switch (addressType) {
-      case ckb.AddressType.LONG:
-        data.add(0x00);
-        data.addAll(dynamicToUint8List(ckb.CKB_CODE_HASH));
-        data.add(ckb.hashTypeToCode(hashType));
-        data.addAll(hash);
-        final words = toUint5Array(data);
-        return bech32.encode(Bech32(CKB_PREFIX, words),
-            maxLength: ckb.MAX_LENGTH, encoding: 'bech32m');
-      case ckb.AddressType.SHORT:
-        data.add(0x01);
-        data.add(ckb.SHORT_ID);
-        data.addAll(hash);
-        final words = toUint5Array(data);
-        return bech32.encode(Bech32(CKB_PREFIX, words),
-            maxLength: ckb.MAX_LENGTH);
-    }
+    return _encode(hash, addressType == ckb.AddressType.SHORT ? _AddressFormat.short : _AddressFormat.full, hashType);
+  }
+
+  String _encode(Uint8List hash, _AddressFormat format, [String hashType = ckb.Script.Type]) {
+    // Historical path-only settings use mainnet.
+    final prefix = setting!.prefix.isEmpty ? CKB_PREFIX : setting!.prefix;
+    if (prefix != CKB_PREFIX && prefix != CKB_TESTNET_PREFIX) throw ArgumentError('Invalid CKB network');
+    final data = switch (format) {
+      _AddressFormat.short => [0x01, ckb.SHORT_ID, ...hash],
+      _AddressFormat.full => [0x00, ...dynamicToUint8List(ckb.CKB_CODE_HASH), ckb.hashTypeToCode(hashType), ...hash],
+      _AddressFormat.legacyFull => [0x04, ...dynamicToUint8List(ckb.CKB_CODE_HASH), ...hash],
+    };
+    final encoding = format == _AddressFormat.full ? 'bech32m' : 'bech32';
+    return bech32.encode(Bech32(prefix, toUint5Array(data)), maxLength: ckb.MAX_LENGTH, encoding: encoding);
   }
 }

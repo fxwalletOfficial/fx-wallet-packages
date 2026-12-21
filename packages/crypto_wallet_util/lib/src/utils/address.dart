@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:bs58check/bs58check.dart';
 import 'package:crypto/crypto.dart';
+import 'package:crypto_wallet_util/src/transaction/ckb/lib/data_type.dart' as ckb;
 import 'package:crypto_wallet_util/src/utils/bech32/bech32.dart';
 
 import 'package:crypto_wallet_util/src/utils/utils.dart';
@@ -80,6 +81,7 @@ class AddressUtils {
   }
 
   static bool checkBech32Address(String address, String prefix, int length) {
+    if (prefix == CKB_PREFIX || prefix == CKB_TESTNET_PREFIX) return checkBech32(address, prefix: prefix);
     if (!RegExp('^${prefix}1[a-zA-Z0-9]{$length}\$').hasMatch(address)) {
       return false;
     }
@@ -168,16 +170,20 @@ class AddressUtils {
     };
     if (pattern == null || !RegExp(pattern).hasMatch(address)) return false;
 
-    // Both secp256k1 and EAM addresses encode 20 payload bytes and a 4-byte checksum.
-    final delegated = address[1] == '4';
-    final body = address.substring(delegated ? 5 : 2);
+    // Protocol 0 is a decimal actor ID (0..2^63-1), with no Base32 or checksum.
+    final type = int.parse(address[1]);
+    if (type == 0) return BigInt.parse(address.substring(2)).bitLength <= 63;
+
+    // BLS keys use 48 bytes. EAM includes namespace 10 in the checksum input.
+    final length = type == 3 ? 48 : 20;
+    final body = address.substring(type == 4 ? 5 : 2);
     try {
       final decoded = Base32.decode(body, type: Base32Type.RFC4648);
-      if (decoded.length != 24) return false;
-      final payload = decoded.sublist(0, 20);
-      final protocol = delegated ? [4, 10] : [1];
+      if (decoded.length != length + 4) return false;
+      final payload = decoded.sublist(0, length);
+      final protocol = [type, if (type == 4) 10];
       final checksum = Blake2b.getBlake2bHash(Uint8List.fromList([...protocol, ...payload]), size: 4);
-      return Base32.encode([...payload, ...checksum], type: Base32Type.RFC4648) == body;
+      return Base32.encode([...payload, ...checksum], type: Base32Type.RFC4648).replaceAll('=', '') == body;
     } catch (_) {
       return false;
     }
@@ -333,6 +339,14 @@ String getBase58Address(Uint8List bytes) {
 
 /// Check bech32 address with prefix, such as ckb.
 bool checkBech32(String address, {String prefix = ''}) {
+  if (prefix == CKB_PREFIX || prefix == CKB_TESTNET_PREFIX) {
+    try {
+      ckb.decodeCkbAddress(address, prefix: prefix);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
   Bech32 decoded = bech32.decode(address);
   if (decoded.hrp != prefix) return false;
   final checksum = createChecksum(decoded.hrp, decoded.data);
