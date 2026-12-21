@@ -10,6 +10,9 @@
 - BTC PSBT parsing accepts unpadded Base64 and a single legacy trailing zero. Serialization omits the extra zero.
 - BTC signing checks supplied prevouts and returned PSBT signatures. Transaction and witness lengths use CompactSize within byte view bounds.
 - PSBT reports the first non-change recipient. GSPL excludes change by script and amount at any output position when a change address is supplied.
+- Legacy infers the EIP-155 chain ID from the signing payload or signature and rejects conflicting caller IDs. Decoded signed EVM transactions can be verified against the expected sender.
+- EIP-1559 and EIP-7702 reject non-empty access lists, malformed fields and unsupported integer widths. EIP-7702 requires one authorization and encodes its signature as minimal RLP integers.
+- EIP-7702 authorization signing requires a matching signer address. Pass the current authority nonce with a payer, or the effective nonce when omitting the payer. Unsigned authorization placeholders are preview-only.
 
 ## [2.2.0] - 2026-10-21
 ### Changed

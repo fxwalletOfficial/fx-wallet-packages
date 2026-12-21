@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:crypto_wallet_util/src/transaction/eth/tx_data.dart';
 import 'package:crypto_wallet_util/src/type/tx_signer_type.dart';
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
@@ -13,61 +11,41 @@ class EthTxSigner extends TxSigner {
 
   @override
   EthTxData sign() {
-    Uint8List msg = txData.getMessageToSign();
-    txData.message = msg.toStr();
-    EcdaSignature result =
-        EcdaSignature.signForEth(dynamicToUint8List(msg), wallet.privateKey);
-    txData.data.r = hexToBigInt(dynamicToHex(result.r));
-    txData.data.s = hexToBigInt(dynamicToHex(result.s));
-    txData.isSigned = true;
-
-    /// Set v value
-    switch (txData.txType) {
-      case EthTxType.eip1559:
-      case EthTxType.eip7702:
-        txData.data.v = result.v - 27;
-        break;
-      case EthTxType.legacy:
-        txData.data.v = result.v + txData.network.chainId * 2 + 8;
-        break;
+    if (txData.txType == EthTxType.eip7702) {
+      txData.authorization.validateForSender(wallet.publicKeyToAddress(wallet.publicKey), txData.data.nonce);
     }
-
-    txData.signature = txData.serialize().toStr();
+    final msg = txData.getMessageToSign();
+    final result = EcdaSignature.signForEth(msg, wallet.privateKey);
+    txData.txsMsg(result.v, hexToBigInt(result.r.toHex()), hexToBigInt(result.s.toHex()));
+    txData.message = msg.toStr();
     return txData;
   }
 
   @override
   bool verify() {
-    if (!txData.isSigned) return false;
+    final r = txData.data.r;
+    final s = txData.data.s;
+    final v = txData.data.v;
+    if (!txData.isSigned || r == null || s == null || v == null) return false;
 
-    final r = txData.data.r!;
-    final s = txData.data.s!;
-    final v = txData.data.v!;
-
-    // EIP-1559/EIP-7702 store the bare y-parity (0/1) in `v`; only legacy
-    // uses the EIP-155 `recId + chainId*2 + 35` encoding. Feeding a typed
-    // tx's `v` through the EIP-155 formula rejects every valid signature.
-    final isTyped =
-        txData.txType == EthTxType.eip1559 || txData.txType == EthTxType.eip7702;
-
-    if (!EcdaSignature.isValidEthSignature(r, s, v,
-        chainId: txData.network.chainId, vIsBareRecoveryId: isTyped)) {
+    final typed = txData.txType != EthTxType.legacy;
+    final chainId = txData.network.chainId;
+    if (!EcdaSignature.isValidEthSignature(r, s, v, chainId: chainId, vIsBareRecoveryId: typed)) return false;
+    final recoveryId = typed ? v : EcdaSignature.calculateEthSigRecovery(v, chainId: chainId);
+    try {
+      if (txData.serialize().toStr() != txData.signature) return false;
+      final publicKey = EcdaSignature.recoverPublicKey(r, s, recoveryId, txData.getMessageToSign());
+      if (publicKey == null) return false;
+      final sender = getKeccakDigest(publicKey).sublist(12).toStr();
+      if (sender != strip0xHex(wallet.publicKeyToAddress(wallet.publicKey).toLowerCase())) return false;
+      if (txData.txType == EthTxType.eip7702) txData.authorization.validateForSender(sender, txData.data.nonce);
+      return true;
+    } on FormatException {
+      return false;
+    } on ArgumentError {
+      return false;
+    } on StateError {
       return false;
     }
-
-    final recoveryId = isTyped
-        ? v
-        : EcdaSignature.calculateEthSigRecovery(v, chainId: txData.network.chainId);
-
-    final recoveredXY =
-        EcdaSignature.recoverPublicKey(r, s, recoveryId, txData.getMessageToSign());
-    if (recoveredXY == null) return false;
-
-    final recoveredAddress =
-        getKeccakDigest(recoveredXY).sublist(12).toHex().toLowerCase();
-    final walletAddress = wallet.publicKeyToAddress(wallet.publicKey).toLowerCase();
-    // A ETH address may (or may not) carry a leading "0x" depending on the
-    // caller; compare only the hex digits.
-    return strip0xHex(recoveredAddress) == strip0xHex(walletAddress);
   }
 }
