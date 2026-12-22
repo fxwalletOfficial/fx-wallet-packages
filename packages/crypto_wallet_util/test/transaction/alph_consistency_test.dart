@@ -1,0 +1,169 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:bs58check/bs58check.dart' show base58;
+import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:test/test.dart';
+
+class _InvalidAlphReply extends AlphCoin {
+  @override
+  String sign(String message) => '11' * 64;
+}
+
+void main() {
+  final fixture = jsonDecode(File('test/transaction/data/alph.json').readAsStringSync());
+  final wallet = AlphCoin.fromPrivateKey(List<int>.filled(32, 1));
+
+  // Synthetic public key and output. Expected ID and addresses computed with Python hashlib and Base58.
+  const publicKey = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
+  const sender = '13nr2XuF1VYfEgBLsXBQFrZcfzNvACP8cDz5CdAwk6BUz';
+  const recipient = '14Ss5JMkXAD9Z7cktFEdrqeMuT6jGMF1pVozTyPHZ6zT4';
+  final payment = AlphTxData(
+    unsignedTx: '00000080007530c1174876e80001ae31075b${'42' * 32}00${publicKey}01c40de0b6b3a764000000${'33' * 32}${'00' * 10}',
+    txId: '11af4e7d654ff6cf8f4c70be17bfdd2b7aa5b5bf592e02af7db49d6973fcd2a4',
+  );
+
+  test('decoding enforces the caller network without hardcoding mainnet', () {
+    for (final network in [0, 1, 2]) {
+      final bytes = payment.checkedBytes()..[1] = network;
+      expect(AlphDecodedTx.decode(bytes, expectedNetworkId: network).networkId, network);
+      expect(() => AlphDecodedTx.decode(bytes, expectedNetworkId: network + 1), throwsFormatException);
+    }
+  });
+
+  test('cold signing validates the source and fee without a separate fee quote', () {
+    final bytes = payment.checkedBytes();
+    final decoded = AlphDecodedTx.decode(bytes);
+    decoded.checkSourceAndFee(sender: sender);
+    expect(() => decoded.checkSourceAndFee(sender: recipient), throwsFormatException);
+    expect(() => decoded.checkSourceAndFee(sender: sender, expectedFee: decoded.fee + BigInt.one), throwsFormatException);
+    // The input count is at byte 13 and the output count is at byte 84.
+    for (final invalid in [
+      Uint8List.fromList(bytes)..[17] ^= 2,
+      Uint8List.fromList([...bytes.take(13), 0, ...bytes.skip(84)]),
+      Uint8List.fromList([...bytes.take(84), 0]),
+      Uint8List.fromList([...bytes.take(3), 0, ...bytes.skip(7)]),
+    ]) {
+      final tx = AlphDecodedTx.decode(invalid);
+      expect(() => tx.checkSourceAndFee(sender: sender), throwsFormatException);
+    }
+  });
+
+  test('independent P2PKH payment binds input group, recipient, amount and fee', () {
+    final bytes = payment.checkedBytes();
+    final decoded = AlphDecodedTx.decode(bytes);
+    final amount = BigInt.from(10).pow(18);
+    final fee = BigInt.from(3000000000000000);
+    AlphDecodedOutput check(AlphDecodedTx value) => value.checkTransfer(
+      sender: sender, recipient: recipient, amount: amount, expectedFee: fee,
+    );
+    AlphDecodedOutput checkMax(AlphDecodedTx value, {BigInt? limit, String? to, BigInt? networkFee}) => value.checkMaxTransfer(
+      sender: sender, recipient: to ?? recipient, maximumDebit: limit ?? amount + fee, expectedFee: networkFee ?? fee,
+    );
+    expect(check(decoded).address, recipient);
+    expect(checkMax(decoded).attoAlphAmount, amount);
+    expect(checkMax(decoded, limit: amount + fee + BigInt.one).attoAlphAmount, amount);
+    expect(() => checkMax(decoded, limit: amount + fee - BigInt.one), throwsFormatException);
+    expect(() => checkMax(decoded, to: sender), throwsFormatException);
+    expect(() => checkMax(decoded, networkFee: fee + BigInt.one), throwsFormatException);
+    final tokenOutput = Uint8List.fromList([...bytes.take(bytes.length - 2), 1, ...List.filled(32, 1), 1, 0]);
+    expect(() => checkMax(AlphDecodedTx.decode(tokenOutput)), throwsFormatException);
+    expect(decoded.inputAddresses, [sender]);
+    expect(decoded.fee, fee);
+    expect(() => AlphDecodedTx.decode(bytes, expectedPublicKey: Uint8List(33)), throwsFormatException);
+    final otherGroup = Uint8List.fromList(bytes)..[17] ^= 2;
+    expect(() => check(AlphDecodedTx.decode(otherGroup)), throwsFormatException);
+    expect(() => checkMax(AlphDecodedTx.decode(otherGroup)), throwsFormatException);
+    final additionalOutput = Uint8List.fromList([...bytes, ...bytes.sublist(85)])..[84] = 2;
+    expect(() => check(AlphDecodedTx.decode(additionalOutput)), throwsFormatException);
+    expect(() => checkMax(AlphDecodedTx.decode(additionalOutput)), throwsFormatException);
+    // A normal payment may have change. A sweep must have only the requested destination.
+    final change = Uint8List.fromList(bytes.sublist(85));
+    change.setRange(change.length - 43, change.length - 10, base58.decode(sender));
+    final withChange = AlphDecodedTx.decode(Uint8List.fromList([...bytes, ...change])..[84] = 2);
+    expect(check(withChange).address, recipient);
+    expect(() => checkMax(withChange), throwsFormatException);
+  });
+
+  test('ALPH rejects a KAS wallet even with the same public key', () {
+    final key = [...List.filled(31, 0), 1];
+    final alph = AlphCoin.fromPrivateKey(key);
+    final kas = KasCoin.fromPrivateKey(key, WalletSetting(bip44Path: '', prefix: KAS_PREFIX));
+    expect(alph.address, sender);
+    expect(kas.publicKey, alph.publicKey);
+    final tx = AlphTxData(unsignedTx: payment.unsignedTx, txId: payment.txId);
+    final before = tx.toJson();
+    final wrongSigner = AlphTxSigner(kas, tx);
+    expect(wrongSigner.sign, throwsArgumentError);
+    expect(tx.toJson(), before);
+    expect(tx.message, isEmpty);
+    expect(tx.isSigned, isFalse);
+    expect(tx.toBroadcast(), isEmpty);
+
+    final signer = AlphTxSigner(alph, tx);
+    signer.sign();
+    expect(signer.verify(), isTrue);
+    expect(wrongSigner.verify(), isFalse);
+    expect(tx.toBroadcast(), isNotEmpty);
+  });
+
+  test('ALPH cannot commit an unverified signature through the public model', () {
+    final tx = AlphTxData(unsignedTx: payment.unsignedTx, txId: payment.txId);
+    final before = tx.toJson();
+    // Dynamic dispatch exercises the former public API without requiring it at compile time.
+    expect(() => (tx as dynamic).setSignature('00' * 64), throwsA(isA<NoSuchMethodError>()));
+    expect(tx.toJson(), before);
+    expect(tx.message, isEmpty);
+    expect(tx.isSigned, isFalse);
+    expect(tx.toBroadcast(), isEmpty);
+
+    // The legacy mutable fields alone must never authorize export.
+    tx.signature = '00' * 64;
+    tx.message = tx.txId;
+    tx.isSigned = true;
+    expect(tx.toBroadcast(), isEmpty);
+  });
+
+  test('a well-formed but invalid signature is never committed', () {
+    final tx = AlphTxData.fromJson(fixture);
+    final wallet = _InvalidAlphReply()..initFromPrivateKey(Uint8List.fromList(List.filled(32, 1)));
+    final before = tx.toJson();
+    expect(AlphTxSigner(wallet, tx).sign, throwsFormatException);
+    expect(tx.toJson(), before);
+    expect(tx.message, isEmpty);
+    expect(tx.isSigned, isFalse);
+    expect(tx.toBroadcast(), isEmpty);
+  });
+
+  test('rejects a different digest before signing', () {
+    final tx = AlphTxData.fromJson(fixture)..txId = '00' * 32;
+    expect(AlphTxSigner(wallet, tx).sign, throwsFormatException);
+    expect(tx.toBroadcast(), isEmpty);
+  });
+
+  test('strict transfer decoding checks the original ID, all bytes and signature width', () {
+    final tx = AlphTxData.fromJson(fixture);
+    final bytes = tx.checkedBytes();
+    final decoded = AlphDecodedTx.decode(bytes);
+    expect(decoded.inputAddresses, hasLength(1));
+    expect(decoded.outputs, hasLength(2));
+    expect(() => AlphDecodedTx.decode(bytes.sublist(0, bytes.length - 1)), throwsFormatException);
+    expect(() => AlphDecodedTx.decode(Uint8List.fromList([...bytes, 0])), throwsFormatException);
+    final signer = AlphTxSigner(wallet, tx);
+    signer.sign();
+    tx.signature += '00';
+    expect(signer.verify(), isFalse);
+    expect(tx.toBroadcast(), isEmpty);
+  });
+
+  test('verification and broadcast bind the original bytes', () {
+    final tx = AlphTxData.fromJson(fixture);
+    final signer = AlphTxSigner(wallet, tx);
+    signer.sign();
+    expect(signer.verify(), isTrue);
+    tx.unsignedTx += '00';
+    expect(signer.verify(), isFalse);
+    expect(tx.toBroadcast(), isEmpty);
+  });
+}

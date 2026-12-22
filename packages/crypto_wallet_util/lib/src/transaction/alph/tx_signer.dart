@@ -1,6 +1,4 @@
-import 'package:crypto_wallet_util/src/transaction/alph/tx_data.dart';
-import 'package:crypto_wallet_util/src/type/tx_signer_type.dart';
-import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+part of 'tx_data.dart';
 
 /// Require [AlphTxData] and wallet. 
 class AlphTxSigner extends TxSigner {
@@ -10,14 +8,23 @@ class AlphTxSigner extends TxSigner {
 
   @override
   AlphTxData sign() {
-    txData.signature = wallet.sign(txData.txId);
-    txData.isSigned = true;
+    if (wallet is! AlphCoin) throw ArgumentError('ALPH signing requires an AlphCoin wallet');
+    txData.checkedBytes();
+    final signature = wallet.sign(txData.txId);
+    if (!wallet.verify(signature, txData.txId)) throw const FormatException('Invalid ALPH signature');
+    txData._setSignature(signature);
     return txData;
   }
 
   @override
   bool verify() {
-    if (!txData.isSigned) return false;
-    return wallet.verify(txData.signature, txData.txId);
+    if (wallet is! AlphCoin || !txData.matchesSignedTransaction) return false;
+    try {
+      return wallet.verify(txData.signature, txData.txId);
+    } on ArgumentError {
+      return false;
+    } on FormatException {
+      return false;
+    }
   }
 }

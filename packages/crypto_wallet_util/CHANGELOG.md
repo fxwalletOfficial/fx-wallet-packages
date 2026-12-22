@@ -3,6 +3,7 @@
 ## [Unreleased]
 ### Fixed
 
+- ALPH signing checks the transaction ID against the unsigned bytes. KAS and KLS recompute input digests when given a `KasTransfer` and commit signatures only after all inputs pass verification. See [transfer checks and limits](test/issue_110_transfers.md).
 - EIP-712 V4 rejects non-boolean elements in `bool` arrays and values wider than the declared `bytesN` array element size before signing.
 - CKB accepts short, legacy full and Bech32m full addresses on the selected network. LTC Taproot uses the configured network prefix.
 - CKB recovery preserves the recorded address format and checks the complete lock. CKB, LTC and FIL configuration lookups isolate each wallet's network settings.

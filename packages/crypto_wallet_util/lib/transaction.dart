@@ -1,10 +1,10 @@
 /// The cryptocurrencies that support transaction assembly are listed.
-export 'src/transaction/alph/tx_signer.dart';
-export 'src/transaction/alph/tx_data.dart';
+export 'src/transaction/alph/transfer.dart';
+export 'src/transaction/alph/tx_data.dart' show AlphTxData, AlphTxSigner;
 export 'src/transaction/cosmos/tx_signer.dart';
 export 'src/transaction/cosmos/tx_data.dart';
-export 'src/transaction/kas/tx_signer.dart';
-export 'src/transaction/kas/tx_data.dart';
+export 'src/transaction/kas/transfer.dart';
+export 'src/transaction/kas/tx_data.dart' show KasTxData, KasTxSigner;
 export 'src/transaction/sc/tx_signer.dart';
 export 'src/transaction/sc/tx_data.dart';
 export 'src/transaction/xrp/tx_signer.dart';

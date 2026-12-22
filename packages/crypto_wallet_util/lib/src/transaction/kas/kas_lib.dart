@@ -1,3 +1,10 @@
+/// V1 returns either a JSON integer or a decimal string. Never truncate a fraction.
+int kasRawAmount(Object? value) {
+  final amount = value is int ? value : value is String && RegExp(r'^[0-9]+$').hasMatch(value) ? int.tryParse(value) : null;
+  if (amount == null || amount <= 0) throw const FormatException('Invalid KAS/KLS amount');
+  return amount;
+}
+
 class Input {
   PreviousOutpoint previousOutpoint;
   String signatureScript;
@@ -62,7 +69,7 @@ class Output {
   factory Output.fromJson(Map<String, dynamic> json) {
     return Output(
       scriptPublicKey: ScriptPublicKey.fromJson(json['scriptPublicKey']),
-      amount: json['amount'],
+      amount: kasRawAmount(json['amount']),
     );
   }
 
