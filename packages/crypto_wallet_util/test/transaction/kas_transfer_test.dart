@@ -52,6 +52,33 @@ void main() {
       ],
     );
 
+    test('${v.chain} checks the sender when verifying digest-only signatures with a transfer', () {
+      final context = transfer();
+      final other = KasCoin.fromPrivateKey([...List.filled(31, 0), 3], WalletSetting(bip44Path: '', prefix: v.chain));
+      expect(other.address, isNot(v.sender));
+      expect(KasTxSigner(other, transaction(), transfer: context).sign, throwsFormatException);
+
+      final tx = transaction();
+      expect(context.check(tx), v.hashes);
+      final signer = KasTxSigner(other, tx)..sign();
+      expect(signer.verify(), isTrue);
+      expect(KasTxSigner(other, tx, transfer: context).verify(), isFalse);
+
+      final key = [...List.filled(31, 0), v.chain == KAS_PREFIX ? 1 : 2];
+      final sender = KasCoin.fromPrivateKey(key, WalletSetting(bip44Path: '', prefix: v.chain));
+      final validTx = KasTxSigner(sender, transaction()).sign();
+      expect(KasTxSigner(sender, validTx, transfer: context).verify(), isTrue);
+    });
+
+    if (v.chain == KLS_PREFIX) {
+      test('KLS accepts the sender key with a legacy KAS prefix', () {
+        final sender = KasCoin.fromPrivateKey([...List.filled(31, 0), 2], WalletSetting(bip44Path: '', prefix: KAS_PREFIX));
+        expect(sender.address, startsWith('$KAS_PREFIX:'));
+        final signer = KasTxSigner(sender, transaction(), transfer: transfer())..sign();
+        expect(signer.verify(), isTrue);
+      });
+    }
+
     for (final withTransfer in [true, false]) {
       test('${v.chain} rejects an ALPH wallet with the same public key (transfer: $withTransfer)', () {
         final key = [...List.filled(31, 0), v.chain == KAS_PREFIX ? 1 : 2];

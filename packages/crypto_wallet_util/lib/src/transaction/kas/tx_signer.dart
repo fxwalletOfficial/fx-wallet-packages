@@ -22,14 +22,7 @@ class KasTxSigner extends TxSigner {
       throw const FormatException('Invalid KAS/KLS signing messages');
     }
     final context = transfer;
-    if (context != null) {
-      // Imported KLS accounts may still use the legacy KAS prefix. Bind the x-only key instead.
-      final key = wallet.publicKey;
-      final x = key.length == 33 ? key.sublist(1) : key;
-      if ('20${hex.encode(x)}ac' != KasTransfer.addressScript(context.sender, context.chain)) {
-        throw const FormatException('KAS/KLS signing account mismatch');
-      }
-    }
+    if (context != null && !_matchesSender(context)) throw const FormatException('KAS/KLS signing account mismatch');
     // Commit only after every input has a valid signature for its own digest.
     final scripts = <String>[];
     for (final message in messages) {
@@ -47,7 +40,9 @@ class KasTxSigner extends TxSigner {
     if (wallet is! KasCoin || !txData.matchesSignedTransaction) return false;
     if (txData.inputs.isEmpty || txData.inputs.length != txData.messages.length) return false;
     try {
-      final messages = transfer?.signingHashes(txData) ?? txData.messages;
+      final context = transfer;
+      if (context != null && !_matchesSender(context)) return false;
+      final messages = context?.signingHashes(txData) ?? txData.messages;
       for (final (i, input) in txData.inputs.indexed) {
         if (!_digest.hasMatch(messages[i]) || messages[i] != txData.messages[i] || !_script.hasMatch(input.signatureScript) ||
             !wallet.verify(deleteFixs(input.signatureScript), messages[i])) return false;
@@ -58,6 +53,13 @@ class KasTxSigner extends TxSigner {
     } on ArgumentError {
       return false;
     }
+  }
+
+  bool _matchesSender(KasTransfer context) {
+    // Imported KLS accounts may still use the legacy KAS prefix. Bind the x-only key instead.
+    final key = wallet.publicKey;
+    final x = key.length == 33 ? key.sublist(1) : key;
+    return '20${hex.encode(x)}ac' == KasTransfer.addressScript(context.sender, context.chain);
   }
 
   String addFixs(String signature) {
