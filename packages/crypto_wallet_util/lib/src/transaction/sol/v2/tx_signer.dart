@@ -25,10 +25,10 @@ class SolTxSignerV2 extends TxSigner {
     final key = _signerKey;
     tx.signerIndex(key);
     final message = hex.encode(tx.checkedMessage());
-    final signature = wallet.sign(message);
-    tx.addSignature(key, Uint8List.fromList(hex.decode(signature)));
+    final signature = Uint8List.fromList(hex.decode(wallet.sign(message)));
+    tx.addSignature(key, signature);
     txData.message = message;
-    txData.signature = signature;
+    txData.signature = hex.encode(signature);
     txData.isSigned = true;
   }
 

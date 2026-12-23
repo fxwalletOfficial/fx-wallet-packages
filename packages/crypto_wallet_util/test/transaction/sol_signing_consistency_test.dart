@@ -92,6 +92,20 @@ void main() {
         expect(signer.verify(), isFalse);
       });
 
+      test('normalizes signature hex casing without changing the signed bytes', () {
+        final message = hex.encode(build().checkedMessage());
+        final expected = other.sign(message);
+        final mixed = expected.substring(0, 64).toUpperCase() + expected.substring(64);
+        for (final reply in [expected, expected.toUpperCase(), mixed]) {
+          final tx = build();
+          final wallet = _SigningWallet(other, (_) => reply);
+          final signer = SolTxSignerV2(wallet, SolTxDataV2(tx))..sign();
+          expect(tx.signatures[1], hex.decode(expected));
+          expect(signer.verify(), isTrue);
+          expect(signer.txData.signature, expected);
+        }
+      });
+
       test('rejects unknown signer without changing state', () {
         final tx = build();
         final data = SolTxDataV2(tx);
