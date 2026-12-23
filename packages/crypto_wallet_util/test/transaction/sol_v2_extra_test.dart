@@ -3324,9 +3324,10 @@ void main() {
     });
 
     test('SolanaTransaction sign method', () {
+      final signer = Keypair(testKeypair);
       final instruction = TransactionInstruction(
         keys: [
-          AccountMeta.signerAndWritable(testPayer),
+          AccountMeta.signerAndWritable(signer.pubkey),
           AccountMeta.writable(testReceiver),
         ],
         programId: testProgramId,
@@ -3334,17 +3335,10 @@ void main() {
       );
 
       final transaction = SolanaTransaction.legacy(
-        payer: testPayer,
+        payer: signer.pubkey,
         instructions: [instruction],
         recentBlockhash: testBlockhash,
       );
-
-      // Create a signer that matches the payer
-      final payerKeypair = Ed25519Keypair(
-        pubkey: testPayer.toBytes(),
-        seckey: testKeypair.seckey,
-      );
-      final signer = Keypair(payerKeypair);
 
       // Sign the transaction
       transaction.sign([signer]);
@@ -3381,9 +3375,10 @@ void main() {
     });
 
     test('SolanaTransaction addSignature method', () {
+      final signer = Keypair(testKeypair);
       final instruction = TransactionInstruction(
         keys: [
-          AccountMeta.signerAndWritable(testPayer),
+          AccountMeta.signerAndWritable(signer.pubkey),
           AccountMeta.writable(testReceiver),
         ],
         programId: testProgramId,
@@ -3391,15 +3386,14 @@ void main() {
       );
 
       final transaction = SolanaTransaction.legacy(
-        payer: testPayer,
+        payer: signer.pubkey,
         instructions: [instruction],
         recentBlockhash: testBlockhash,
       );
 
-      final signature = Uint8List(nacl.signatureLength);
-      signature.fillRange(0, signature.length, 42); // Fill with test data
+      final signature = nacl.sign.detached.sync(transaction.serializeMessage().asUint8List(), signer.seckey);
 
-      transaction.addSignature(testPayer, signature);
+      transaction.addSignature(signer.pubkey, signature);
 
       expect(transaction.signatures.first, signature);
     });

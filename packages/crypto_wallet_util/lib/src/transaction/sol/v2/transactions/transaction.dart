@@ -122,6 +122,9 @@ class SolanaTransaction {
     // Read the [signatures].
     final List<Uint8List> signatures = [];
     final int signaturesLength = shortvec.decodeLength(reader);
+    if (signaturesLength == 0 || signaturesLength * nacl.signatureLength >= reader.length - reader.offset) {
+      throw const FormatException('Invalid Solana signature count');
+    }
     for (int i = 0; i < signaturesLength; ++i) {
       signatures.add(reader.getBuffer(nacl.signatureLength).asUint8List());
     }
@@ -129,40 +132,61 @@ class SolanaTransaction {
     // Read the [message].
     final Message message = Message.fromBufferReader(reader);
 
-    // Create the [Transaction].
+    if (!reader.isEmpty || signaturesLength != message.header.numRequiredSignatures) {
+      throw const FormatException('Trailing bytes or mismatched Solana signature count');
+    }
     return SolanaTransaction(signatures: signatures, message: message);
   }
 
-  /// Signs this [Transaction] with the specified signers. Multiple signatures may be applied to a
-  /// [Transaction]. The first signature is considered 'primary' and is used to identify and confirm
-  /// transactions.
-  void sign(final List<Signer> signers) {
-    final Uint8List serializedMessage = message.serialize().asUint8List();
-    final int numRequiredSignatures = message.header.numRequiredSignatures;
-    final List<Pubkey> signerPubkeys =
-        message.accountKeys.sublist(0, numRequiredSignatures);
-    for (final Signer signer in signers) {
-      final int signerIndex = signerPubkeys.indexOf(signer.pubkey);
-      if (signerIndex < 0) throw Exception('Unknown transaction signer.');
+  /// Returns the required signature slot for [pubkey]. Lookup accounts cannot sign.
+  int signerIndex(Pubkey pubkey) {
+    final index = message.accountKeys.indexOf(pubkey);
+    if (index < 0 || index >= message.header.numRequiredSignatures) {
+      throw const FormatException('Unknown Solana transaction signer');
+    }
+    return index;
+  }
 
-      signatures[signerIndex] =
-          nacl.sign.detached.sync(serializedMessage, signer.seckey);
+  /// Validates populated slots against the current message. Zero slots await other signers.
+  Uint8List checkedMessage() {
+    final bytes = serializeMessage().asUint8List();
+    if (signatures.length != message.header.numRequiredSignatures) {
+      throw const FormatException('Mismatched Solana signature count');
+    }
+    for (final (index, signature) in signatures.indexed) {
+      if (signature.length != nacl.signatureLength) throw const FormatException('Invalid Solana signature length');
+      if (signature.any((byte) => byte != 0)) _checkSignature(bytes, index, signature);
+    }
+    return bytes;
+  }
+
+  void _checkSignature(Uint8List bytes, int index, Uint8List signature) {
+    if (signature.length != nacl.signatureLength || !nacl.sign.detached.verifySync(bytes, signature, message.accountKeys[index].toBytes())) {
+      throw const FormatException('Invalid Solana signature');
+    }
+  }
+
+  /// Only commit signatures after the entire batch matches the corresponding accounts.
+  void sign(final List<Signer> signers) {
+    final bytes = checkedMessage();
+    final pending = <int, Uint8List>{};
+    for (final signer in signers) {
+      final index = signerIndex(signer.pubkey);
+      if (signer.seckey.length != nacl.seckeyLength) throw const FormatException('Invalid Solana signing key length');
+      final signature = nacl.sign.detached.sync(bytes, signer.seckey);
+      _checkSignature(bytes, index, signature);
+      pending[index] = signature;
+    }
+    for (final entry in pending.entries) {
+      signatures[entry.key] = entry.value;
     }
   }
 
   /// Add an externally created [signature] to a transaction. The [pubkey] must correspond to the
   /// fee payer or a signer account in the transaction instructions ([Message.accountKeys]).
   void addSignature(final Pubkey pubkey, final Uint8List signature) {
-    if (signature.length != nacl.signatureLength)
-      throw Exception('Invalid signature length ${signature.length}');
-
-    final int numRequiredSignatures = message.header.numRequiredSignatures;
-    final List<Pubkey> signerPubkeys =
-        message.accountKeys.sublist(0, numRequiredSignatures);
-    final int signerIndex =
-        signerPubkeys.indexWhere((signerPubkey) => signerPubkey == pubkey);
-    if (signerIndex < 0) throw Exception('Unknown transaction signer.');
-
-    signatures[signerIndex] = signature;
+    final index = signerIndex(pubkey);
+    _checkSignature(checkedMessage(), index, signature);
+    signatures[index] = Uint8List.fromList(signature);
   }
 }

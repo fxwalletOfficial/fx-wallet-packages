@@ -2,22 +2,21 @@ import 'buffer.dart';
 
 /// Returns the short-vec encoded length.
 int decodeLength(final BufferReader reader) {
-  int len = 0;
-  int size = 0;
-  for (final int byte in reader) {
-    len |= (byte & 0x7f) << (size * 7);
-    size += 1;
-    if ((byte & 0x80) == 0) {
-      break;
-    }
+  // Solana compact-u16 allows at most three bytes and no redundant zero groups.
+  int length = 0;
+  for (var shift = 0; shift <= 14; shift += 7) {
+    if (reader.isEmpty) throw const FormatException('Truncated Solana shortvec');
+    final byte = reader.getUint8();
+    if (shift != 0 && byte == 0) throw const FormatException('Non-canonical Solana shortvec');
+    length |= (byte & 0x7f) << shift;
+    if (byte < 0x80 && length <= 0xffff) return length;
   }
-  reader.advance(size);
-  return len;
+  throw const FormatException('Solana shortvec exceeds u16');
 }
 
 /// Encodes [length] into a byte array.
 List<int> encodeLength(final int length) {
-  assert(length >= 0);
+  RangeError.checkValueInInterval(length, 0, 0xffff, 'length');
   final List<int> bytes = [];
   int remainingLength = length;
   for (;;) {
