@@ -10,6 +10,23 @@ import 'package:test/test.dart';
 SolCoin _account(int value) => SolCoin.fromPrivateKey(Uint8List.fromList(List.filled(32, value)));
 Pubkey _key(SolCoin account) => Pubkey.fromUint8List(account.publicKey);
 
+class _SigningWallet extends SolCoin {
+  _SigningWallet(this.account, this.onSign);
+
+  final SolCoin account;
+  final String Function(String) onSign;
+  int calls = 0;
+
+  @override
+  Uint8List get publicKey => account.publicKey;
+
+  @override
+  String sign(String message) {
+    calls++;
+    return onSign(message);
+  }
+}
+
 void main() {
   final accounts = [_account(1), _account(2)]..sort((a, b) => a.address.toLowerCase().compareTo(b.address.toLowerCase()));
   final payer = accounts.last;
@@ -190,9 +207,95 @@ void main() {
       fee: 0,
     );
 
+    final legacy = hex.encode(message.skip(1).toList());
+    String withOtherPayer({required bool coSigner}) => hex.encode([
+      coSigner ? 2 : 1, 0, 1, 3,
+      ...other.publicKey, ...payer.publicKey, ...Uint8List(32), ...Uint8List(32),
+      1, 2, 2, 0, 1, 0,
+    ]);
+
+    test('allows the same wallet to be a v0 payer and a legacy co-signer', () {
+      final joint = withOtherPayer(coSigner: true);
+      final data = build(valid, joint);
+      final signer = SolTxSigner(payer, data)..sign();
+      expect(data.signature, payer.sign(valid));
+      expect(data.initTokenAddressSignature, payer.sign(joint));
+      expect(signer.verify(), isTrue);
+    });
+
+    test('rejects a wallet absent from the message', () {
+      final data = build(valid);
+      final signer = SolTxSigner(other, data);
+      expect(signer.sign, throwsFormatException);
+      expect(data.isSigned, isFalse);
+      data.signature = other.sign(valid);
+      data.isSigned = true;
+      expect(signer.verify(), isFalse);
+    });
+
+    test('leaves both signatures unchanged when the second signing call fails', () {
+      final wallet = _SigningWallet(payer, (input) {
+        if (input == legacy) throw StateError('Signing cancelled');
+        return payer.sign(input);
+      });
+      final data = build(valid, legacy);
+      expect(SolTxSigner(wallet, data).sign, throwsStateError);
+      expect(wallet.calls, 2);
+      expect(data.signature, isEmpty);
+      expect(data.initTokenAddressSignature, isNull);
+      expect(data.isSigned, isFalse);
+    });
+
+    test('rejects a missing initialization signature without throwing', () {
+      final data = build(valid, legacy);
+      final signer = SolTxSigner(payer, data)..sign();
+      data.initTokenAddressSignature = null;
+      expect(signer.verify(), isFalse);
+    });
+
     for (final init in [false, true]) {
       final field = init ? 'initTokenAddress' : 'transaction';
       SolTxData invalid() => init ? build(valid, emptyLookup) : build(emptyLookup);
+
+      test('checks the signer position in $field before either signing call', () {
+        final unsigned = withOtherPayer(coSigner: false);
+        final data = init ? build(valid, unsigned) : build(unsigned, legacy);
+        final wallet = _SigningWallet(payer, payer.sign);
+        expect(SolTxSigner(wallet, data).sign, throwsFormatException);
+        expect(wallet.calls, 0);
+        data.signature = payer.sign(data.transaction);
+        data.initTokenAddressSignature = payer.sign(data.initTokenAddress!);
+        data.isSigned = true;
+        expect(SolTxSigner(payer, data).verify(), isFalse);
+      });
+
+      test('rejects malformed or mismatched $field replies without partial writes', () {
+        final input = init ? legacy : valid;
+        final signature = payer.sign(input);
+        for (final bad in ['${signature}00', signature.substring(2), other.sign(input), 'zz' * 64]) {
+          final wallet = _SigningWallet(payer, (value) => value == input ? bad : payer.sign(value));
+          final data = build(valid, legacy);
+          expect(SolTxSigner(wallet, data).sign, throwsFormatException);
+          expect(wallet.calls, init ? 2 : 1);
+          expect(data.signature, isEmpty);
+          expect(data.initTokenAddressSignature, isNull);
+          expect(data.isSigned, isFalse);
+        }
+      });
+
+      test('returns false for invalid $field signatures without throwing', () {
+        final data = build(valid, legacy);
+        final signer = SolTxSigner(payer, data)..sign();
+        final signature = init ? data.initTokenAddressSignature! : data.signature;
+        for (final bad in ['${signature}00', signature.substring(2), signature.substring(1), 'zz' * 64]) {
+          if (init) {
+            data.initTokenAddressSignature = bad;
+          } else {
+            data.signature = bad;
+          }
+          expect(signer.verify(), isFalse);
+        }
+      });
 
       test('rejects an empty v0 lookup in $field before writing either signature', () {
         final data = invalid();
