@@ -13,6 +13,7 @@ class ScpSigHash {
   ///
   /// Returns hex-encoded digests, one per signature entry.
   static List<String> computeDigests(ScpUnsignedTransaction tx) {
+    tx.validateForDigest();
     final digests = <String>[];
     for (final entry in tx.transactionSignatures) {
       final digestBytes = _sigHash(tx, entry);
