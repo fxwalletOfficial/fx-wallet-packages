@@ -32,15 +32,6 @@ void main() async {
       0xac,
     ]);
 
-    final input = TransactionInput.forSending('a1' * 32, 0);
-    final output = TransactionOutput(
-      Converter.intToLittleEndianBytes(50000, 8),
-      scriptPubKey,
-    );
-    final unsignedTx =
-        Transaction.forSending([input], [output], false, version: 2);
-    final unsignedTxHex = unsignedTx.serializeLegacy();
-
     final prevTx = Transaction.forSending(
       [TransactionInput.forSending('b2' * 32, 0)],
       [
@@ -50,6 +41,14 @@ void main() async {
       false,
       version: 2,
     );
+    final input = TransactionInput.forSending(prevTx.transactionHash, 0);
+    final output = TransactionOutput(
+      Converter.intToLittleEndianBytes(50000, 8),
+      scriptPubKey,
+    );
+    final unsignedTx =
+        Transaction.forSending([input], [output], false, version: 2);
+    final unsignedTxHex = unsignedTx.serializeLegacy();
 
     final psbtMap = {
       'global': {'00': unsignedTxHex},

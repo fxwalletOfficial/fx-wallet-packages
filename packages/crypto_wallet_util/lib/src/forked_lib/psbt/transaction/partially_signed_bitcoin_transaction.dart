@@ -120,19 +120,19 @@ class PSBT {
   /// @nodoc
   DerivationPath? derivationPath;
 
-  /// Resolve the spent output. A Legacy signature alone cannot authenticate
-  /// the amount when both UTXO records are present. Always check the parent
-  /// hash in that case. [checkParentHash] also checks parent-only inputs.
-  TransactionOutput getInputUtxo(int i, {bool checkParentHash = false}) {
+  /// A Legacy signature does not commit to the amount. Require the full
+  /// parent for P2PKH and check every supplied parent against its outpoint.
+  TransactionOutput getInputUtxo(int i) {
     final parent = inputs[i].previousTransaction;
     final witness = inputs[i].witnessUtxo;
     if (parent == null) {
       if (witness == null) throw FormatException('Missing UTXO for input $i');
+      if (witness.scriptPubKey.isP2PKH()) throw FormatException('Missing previous transaction for P2PKH input $i');
       return witness;
     }
 
     final outpoint = unsignedTransaction!.inputs[i];
-    if ((checkParentHash || witness != null) && parent.transactionHash != outpoint.transactionHash) {
+    if (parent.transactionHash != outpoint.transactionHash) {
       throw FormatException('Incorrect previous transaction for input $i');
     }
     if (outpoint.index >= parent.outputs.length) {
@@ -146,23 +146,20 @@ class PSBT {
     return output;
   }
 
-  /// Throws [FormatException] if the supplied UTXO records disagree.
-  int get fee => () {
-        int totalInput = 0;
-        int totalOutput = 0;
+  /// Resolve one spent output per transaction input, in transaction order.
+  List<TransactionOutput> getInputUtxos() {
+    if (inputs.isEmpty || inputs.length != unsignedTransaction!.inputs.length) {
+      throw const FormatException('Missing or inconsistent PSBT inputs');
+    }
+    return List.generate(inputs.length, getInputUtxo, growable: false);
+  }
 
-        for (int i = 0; i < inputs.length; i++) {
-          totalInput += getInputUtxo(i).amount;
-        }
-
-        for (int i = 0; i < unsignedTransaction!.outputs.length; i++) {
-          int amount = unsignedTransaction!.outputs[i].amount;
-          totalOutput += amount;
-        }
-        int fee = totalInput - totalOutput;
-
-        return fee;
-      }();
+  /// Throws [FormatException] if the supplied UTXO records are incomplete or disagree.
+  int get fee {
+    final totalInput = getInputUtxos().fold<int>(0, (sum, output) => sum + output.amount);
+    final totalOutput = unsignedTransaction!.outputs.fold<int>(0, (sum, output) => sum + output.amount);
+    return totalInput - totalOutput;
+  }
 
   List<String> get inputAddresses => getInputAddresses();
 
@@ -660,6 +657,7 @@ class PSBT {
 
   /// Get the transaction if all inputs are signed.
   Transaction getSignedTransaction(BtcAddressType addressType) {
+    final prevouts = getInputUtxos();
     Transaction signedTransaction =
         Transaction.parsePsbtTransaction(unsignedTransaction!.serialize());
     //every input should have 2 partial sigs
@@ -676,8 +674,7 @@ class PSBT {
             inputs[i].taprootKeySpendSignature!, inputs[i].taprootInternalKey!);
       }
 
-      final utxo = getInputUtxo(i, checkParentHash: addressType == BtcAddressType.p2wpkh);
-      if (!signedTransaction.validateSignature(i, utxo.serialize(), addressType)) {
+      if (!signedTransaction.validateSignature(i, prevouts[i].serialize(), addressType)) {
         throw Exception('Invalid Signatures');
       }
     }

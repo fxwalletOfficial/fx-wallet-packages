@@ -30,10 +30,6 @@ class PSBTSigner {
     // against the amounts and scripts in the original request.
     for (var i = 0; i < plan.inputs.length; i++) {
       final source = response.inputs[i];
-      final parent = plan.inputs[i].previousTransaction;
-      if (parent != null && parent.transactionHash != plan.unsignedTransaction!.inputs[i].transactionHash) {
-        throw const FormatException('Incorrect previous transaction');
-      }
       final partial = source.partialSigs!;
       final tapSignature = source.taprootKeySpendSignature;
       if (original.isTaproot && tapSignature != null && partial.isEmpty) {
