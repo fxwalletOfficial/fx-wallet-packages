@@ -35,6 +35,9 @@ class AccountTransfer {
   final String? asset;
   final bool register;
   final bool isObject;
+  final String? tokenId;
+  /// Native units attached to a NEAR token registration, separate from the network fee.
+  final BigInt? storageDeposit;
   final String? senderPublicKey;
 
   const AccountTransfer({
@@ -47,15 +50,17 @@ class AccountTransfer {
     this.asset,
     this.register = false,
     this.isObject = false,
+    this.tokenId,
+    this.storageDeposit,
     this.senderPublicKey,
   });
 }
 
-/// Shared only by the single-signer APT, ALGO and SUI transfer envelopes.
-abstract class Ed25519TransferData extends TxData {
+/// Single-signer transfers bind the exported payload to the verified signing result.
+abstract class AccountTransferData extends TxData {
   final AccountTransferNetwork network;
 
-  Ed25519TransferData({this.network = AccountTransferNetwork.mainnet});
+  AccountTransferData({this.network = AccountTransferNetwork.mainnet});
 
   String get rawTransaction;
   String get signingMessage;
@@ -65,8 +70,20 @@ abstract class Ed25519TransferData extends TxData {
 
   (String, String, String, String)? _signed;
 
-  /// Validate the actual response, including the signer, before exposing a payload.
-  /// ALGO carries its public key in the sender field of the transaction itself.
+  bool verifySignature(String value, {String? publicKey});
+
+  bool get hasValidSignature {
+    final signed = _signed;
+    return isSigned && signed != null && message == signingMessage &&
+        signed == (rawTransaction, message, signature, signingPublicKey);
+  }
+}
+
+abstract class Ed25519TransferData extends AccountTransferData {
+  Ed25519TransferData({super.network});
+
+  // ALGO and NEAR include the signing public key in the transaction.
+  @override
   bool verifySignature(String value, {String? publicKey}) {
     try {
       final facts = transfer;
@@ -80,18 +97,12 @@ abstract class Ed25519TransferData extends TxData {
       return false;
     }
   }
-
-  bool get hasValidSignature {
-    final signed = _signed;
-    return isSigned && signed != null && message == signingMessage &&
-        signed == (rawTransaction, message, signature, signingPublicKey);
-  }
 }
 
-abstract class Ed25519TransferSigner<T extends Ed25519TransferData> extends TxSigner {
+abstract class AccountTransferSigner<T extends AccountTransferData> extends TxSigner {
   @override
   final T txData;
-  Ed25519TransferSigner(WalletType wallet, this.txData) : super(wallet: wallet);
+  AccountTransferSigner(WalletType wallet, this.txData) : super(wallet: wallet);
 
   bool get acceptsWallet;
 
@@ -128,4 +139,8 @@ abstract class Ed25519TransferSigner<T extends Ed25519TransferData> extends TxSi
   @override
   bool verify() => acceptsWallet && txData.hasValidSignature && txData.signingPublicKey == hex.encode(wallet.publicKey) &&
       txData.verifySignature(txData.signature, publicKey: txData.signingPublicKey);
+}
+
+abstract class Ed25519TransferSigner<T extends Ed25519TransferData> extends AccountTransferSigner<T> {
+  Ed25519TransferSigner(super.wallet, super.txData);
 }

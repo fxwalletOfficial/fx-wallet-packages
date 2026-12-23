@@ -30,7 +30,7 @@ export 'src/transaction/sol/v2/programs/program.dart';
 export 'src/transaction/sol/v2/programs/address_lookup_table/state.dart';
 export 'src/transaction/near/tx_signer.dart';
 export 'src/transaction/near/tx_data.dart';
-export 'src/transaction/ed25519_transfer.dart' show AccountTransfer, AccountTransferNetwork, Ed25519TransferData;
+export 'src/transaction/ed25519_transfer.dart' show AccountTransfer, AccountTransferData, AccountTransferNetwork, Ed25519TransferData;
 export 'src/transaction/sui/tx_data.dart' show SuiTxData;
 export 'src/transaction/sui/tx_signer.dart';
 export 'src/transaction/aptos/tx_signer.dart';
