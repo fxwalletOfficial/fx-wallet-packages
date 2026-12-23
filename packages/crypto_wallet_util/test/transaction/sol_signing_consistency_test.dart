@@ -173,6 +173,54 @@ void main() {
     expect(() => Message.fromList(bytes), throwsFormatException);
   });
 
+  group('SolTxSigner', () {
+    final message = [
+      0x80, 1, 0, 1, 2,
+      ...payer.publicKey, ...Uint8List(32), ...Uint8List(32),
+      1, 1, 1, 0, 0, // One instruction using only static accounts.
+    ];
+    final valid = hex.encode([...message, 0]);
+    final emptyLookup = hex.encode([...message, 1, ...other.publicKey, 0, 0]);
+
+    SolTxData build(String transaction, [String? initTokenAddress]) => SolTxData(
+      transaction: transaction,
+      initTokenAddress: initTokenAddress,
+      blockhash: Pubkey.zero().toBase58(),
+      lastValidBlockHeight: '1',
+      fee: 0,
+    );
+
+    for (final init in [false, true]) {
+      final field = init ? 'initTokenAddress' : 'transaction';
+      SolTxData invalid() => init ? build(valid, emptyLookup) : build(emptyLookup);
+
+      test('rejects an empty v0 lookup in $field before writing either signature', () {
+        final data = invalid();
+        expect(SolTxSigner(payer, data).sign, throwsFormatException);
+        expect(data.isSigned, isFalse);
+        expect(data.signature, isEmpty);
+        expect(data.initTokenAddressSignature, isNull);
+      });
+
+      test('rejects an empty v0 lookup in $field even with matching signatures', () {
+        final data = invalid();
+        data.signature = payer.sign(data.transaction);
+        if (init) data.initTokenAddressSignature = payer.sign(data.initTokenAddress!);
+        data.isSigned = true;
+        expect(SolTxSigner(payer, data).verify(), isFalse);
+      });
+    }
+
+    test('preserves the original bytes for valid v0 messages with and without lookups', () {
+      final init = hex.encode([...message, 1, ...other.publicKey, 0, 1, 0]);
+      final data = build(valid, init);
+      final signer = SolTxSigner(payer, data)..sign();
+      expect(data.signature, payer.sign(valid));
+      expect(data.initTokenAddressSignature, payer.sign(init));
+      expect(signer.verify(), isTrue);
+    });
+  });
+
   group('SOL instruction bounds', () {
     Message build(int program, int account, {List<int> writable = const [], List<int> readonly = const []}) {
       return Message(
