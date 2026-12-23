@@ -116,7 +116,7 @@ void main() {
     }
   }
 
-  for (final scenario in ['parent only', 'matching', 'amount', 'script', 'wrong parent']) {
+  for (final scenario in ['parent only', 'matching', 'amount', 'script', 'wrong parent', 'wrong parent only', 'witness only']) {
     test('legacy checks original prevouts: $scenario', () {
       final vector = vectors['legacy'];
       final request = PSBT.parse(vector['unsigned']);
@@ -125,7 +125,13 @@ void main() {
       final output = parent.outputs[request.unsignedTransaction!.inputs[1].index];
       expect(output.amount, 60001);
 
-      if (scenario != 'parent only') {
+      if (scenario == 'wrong parent only') {
+        output.setAmount(59001);
+        input['00'] = parent.serialize();
+      } else if (scenario == 'witness only') {
+        input.remove('00');
+        input['01'] = output.serialize();
+      } else if (scenario != 'parent only') {
         final witness = TransactionOutput.parse((scenario == 'script' ? parent.outputs.first : output).serialize());
         witness.setAmount(scenario == 'amount' ? 59001 : output.amount);
         if (scenario == 'script') expect(witness.scriptPubKey.serialize(), isNot(output.scriptPubKey.serialize()));
@@ -136,7 +142,7 @@ void main() {
         }
       }
 
-      // Keep the device response unchanged. Only the original request contains the extra UTXO.
+      // Keep the device response unchanged. Only the original request has altered UTXO metadata.
       final original = request.serialize();
       final signer = PSBTSigner(vector['response'], legacyRequest(original));
       final signed = PsbtTxData.fromHash(original);
@@ -166,6 +172,106 @@ void main() {
       }
     });
   }
+
+  test('legacy refuses missing input data before writing the first signature', () {
+    final request = PSBT.parse(vectors['legacy']['unsigned']);
+    request.psbtMap['inputs'][1].remove('00');
+    final data = PsbtTxData.fromHash(request.serialize());
+    final signer = PsbtTxSigner(BtcCoin.fromPrivateKey(secret), data);
+
+    expect(signer.sign, throwsFormatException);
+    expect(data.isSigned, isFalse);
+    expect(data.psbt.inputs.every((input) => input.partialSigs!.isEmpty), isTrue);
+    expect(data.psbt.serialize(), request.serialize());
+    expect(data.toBroadcast, throwsException);
+  });
+
+  test('legacy rejects a missing input map even when all remaining inputs are signed', () {
+    final data = PsbtTxData.fromHash(vectors['legacy']['response']);
+    data.psbt.inputs.removeLast();
+    final signer = PsbtTxSigner(BtcCoin.fromPrivateKey(secret), data);
+
+    expect(signer.sign, throwsFormatException);
+    expect(data.isSigned, isFalse);
+    expect(signer.verify(), isFalse);
+    expect(() => data.fee, throwsFormatException);
+    expect(() => data.psbt.getSignedTransaction(BtcAddressType.p2pkh), throwsFormatException);
+  });
+
+  test('legacy signing failure on input 1 leaves the original PSBT unchanged', () {
+    final data = PsbtTxData.fromHash(vectors['legacy']['unsigned']);
+    final wallet = _FailOnSecondInput()..initFromPrivateKey(secret);
+    final signer = PsbtTxSigner(wallet, data);
+
+    expect(signer.sign, throwsStateError);
+    expect(data.isSigned, isFalse);
+    expect(data.psbt.inputs.every((input) => input.partialSigs!.isEmpty), isTrue);
+    expect(data.psbt.serialize(), vectors['legacy']['unsigned']);
+  });
+
+  test('legacy resumes a partially signed PSBT without duplicating signatures', () {
+    final vector = vectors['legacy'];
+    final data = PsbtTxData.fromHash(vector['unsigned']);
+    final first = PSBT.parse(vector['response']).inputs.first.partialSigs!;
+    data.psbt.addSignature(0, first[0], first[1]);
+    final signer = PsbtTxSigner(BtcCoin.fromPrivateKey(secret), data);
+
+    final result = signer.sign();
+    expect(result.psbt.inputs.first.partialSigs, first);
+    expect(result.psbt.inputs.last.partialSigs, hasLength(2));
+    expect(result.isSigned, isTrue);
+    expect(signer.verify(), isTrue);
+    final completed = result.psbt.serialize();
+    expect(signer.sign().psbt.serialize(), completed);
+    expect(result.psbt.inputs.every((input) => input.partialSigs!.length == 2), isTrue);
+  });
+
+  test('legacy rejects an existing signature from a different input without changing the request', () {
+    final vector = vectors['legacy'];
+    final data = PsbtTxData.fromHash(vector['unsigned']);
+    final wrong = PSBT.parse(vector['response']).inputs.last.partialSigs!;
+    data.psbt.addSignature(0, wrong[0], wrong[1]);
+    final request = data.psbt.serialize();
+    final signer = PsbtTxSigner(BtcCoin.fromPrivateKey(secret), data);
+
+    expect(signer.sign, throwsFormatException);
+    expect(data.psbt.serialize(), request);
+    expect(data.psbt.inputs.last.partialSigs, isEmpty);
+    expect(data.isSigned, isFalse);
+    expect(data.toBroadcast, throwsException);
+  });
+
+  test('legacy rejects a Taproot signature on the same P2PKH input', () {
+    final data = PsbtTxData.fromHash(vectors['legacy']['response'])..isSigned = true;
+    data.psbt.setTaprootKeySpendSignature(1, '00' * 64);
+    final signer = PsbtTxSigner(BtcCoin.fromPrivateKey(secret), data);
+    final request = data.psbt.serialize();
+
+    expect(signer.verify(), isFalse);
+    expect(signer.sign, throwsFormatException);
+    expect(data.isSigned, isFalse);
+    expect(data.psbt.serialize(), request);
+    expect(data.toBroadcast, throwsException);
+  });
+
+  test('legacy signing of a mixed PSBT leaves the witness input unsigned and the transaction incomplete', () {
+    final request = PSBT.parse(vectors['legacy']['unsigned']);
+    final native = PSBT.parse(vectors['native']['unsigned']);
+    final tx = request.unsignedTransaction!;
+    tx.inputs[1] = native.unsignedTransaction!.inputs[1];
+    request.psbtMap['global']['00'] = tx.serialize();
+    request.psbtMap['inputs'][1] = native.psbtMap['inputs'][1];
+    final data = PsbtTxData.fromHash(request.serialize());
+    final signer = PsbtTxSigner(BtcCoin.fromPrivateKey(secret), data);
+
+    final partial = signer.sign();
+    final packet = PSBT.parse(partial.psbt.serialize());
+    expect(packet.inputs.first.partialSigs, hasLength(2));
+    expect(packet.inputs.last.partialSigs, isEmpty);
+    expect(partial.isSigned, isFalse);
+    expect(signer.verify(), isFalse);
+    expect(partial.toBroadcast, throwsException);
+  });
 
   final native = vectors['native'];
   for (final includeWitness in [false, true]) {
@@ -239,6 +345,7 @@ void main() {
     expect(psbt.psbt.inputAddresses, [vector['address'], vector['address']]);
     final signer = PsbtTxSigner(BtcCoin.fromPrivateKey(secret), psbt);
     final signed = signer.sign();
+    expect(signed.isSigned, isTrue);
     expect(signer.verify(), isTrue);
     final raw = btc.Transaction.fromHex(signed.getSignedTxHex());
     for (var i = 0; i < raw.ins.length; i++) {
@@ -318,4 +425,14 @@ void main() {
     expect(() => btc.P2WPKH(data: btc.PaymentData(witness: parsed.witness, pubkey: other.publicKey)), throwsArgumentError);
     expect(() => btc.P2WPKH(data: btc.PaymentData(hash: Uint8List(32))), throwsArgumentError);
   });
+}
+
+class _FailOnSecondInput extends BtcCoin {
+  int _calls = 0;
+
+  @override
+  String sign(String message) {
+    if (++_calls == 2) throw StateError('Signing failed on the second input');
+    return super.sign(message);
+  }
 }
