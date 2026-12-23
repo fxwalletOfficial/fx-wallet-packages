@@ -9,7 +9,7 @@ import 'package:crypto_wallet_util/transaction.dart';
 
 void main() async {
   const String mnemonic =
-      'what ordinary shop frame olympic dove economy define extra unable oyster emerge';
+      'elite proof vital episode image acoustic panda ridge welcome clump clerk riot';
 
   final wallet = await SiaCoin.fromMnemonic(mnemonic);
   final wasmBytes = File('./lib/src/transaction/sc/sc.wasm').readAsBytesSync();
@@ -71,6 +71,27 @@ void main() async {
         final builder = ScTransactionBuilder(wasmBridge: bridge);
         final txData = await builder.build(unsignedTx);
 
+        final other = SiaCoin.fromPrivateKey(List<int>.filled(32, 9));
+        expect(ScTxSigner(other, txData).sign, throwsStateError);
+        expect(txData.isSigned, isFalse);
+
+        final copy = ScTxData.fromJson(txData.toJson());
+        if (name == 'ScGoFfiBridge') {
+          final restored = await copy.rebuild(builder);
+          expect((ScTxSigner(wallet, restored)..sign()).verify(), isTrue);
+        }
+        copy.toSign[0] = 'ff' * 32;
+        if (name == 'ScGoFfiBridge') await expectLater(copy.rebuild(builder), throwsStateError);
+        expect(ScTxSigner(wallet, copy).sign, throwsStateError);
+        final original = txData.toSign.first;
+        txData.toSign[0] = 'ff' * 32;
+        expect(ScTxSigner(wallet, txData).sign, throwsStateError);
+        txData.toSign[0] = original;
+        final fee = txData.transaction['minerFee'];
+        txData.transaction['minerFee'] = '2';
+        expect(ScTxSigner(wallet, txData).sign, throwsStateError);
+        txData.transaction['minerFee'] = fee;
+
         final signer = ScTxSigner(wallet, txData);
         signer.sign();
 
@@ -82,6 +103,9 @@ void main() async {
                     .first['satisfiedPolicy']['signatures']
                 as List;
         expect(sigs.first, isNotEmpty);
+        txData.transaction['minerFee'] = '2';
+        expect(signer.verify(), isFalse);
+        expect(txData.toBroadcast(), isEmpty);
 
         watch.stop();
         print('[sc_test/$name] sign & verify: ${watch.elapsedMilliseconds} ms');

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:secp256k1_ecdsa/secp256k1.dart';
 
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/compact_signature.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'package:crypto_wallet_util/src/config/chain/base32/fil.dart';
 import 'package:crypto_wallet_util/src/config/constants/constants.dart';
@@ -85,10 +86,6 @@ class FileCoin extends WalletType {
 
   @override
   bool verify(String signature, String message) {
-    final compressedPubKey =
-        EcdaSignature.privateKeyToPublicKey(privateKey).toStr();
-    final signedMessage = Signature.fromCompactBytes(signature.toUint8List());
-    final pubKey = PublicKey.fromHex(compressedPubKey);
-    return pubKey.verify(signedMessage, message.toUint8List());
+    return verifyCompactSignature(publicKey, signature, message, withRecovery: true);
   }
 }

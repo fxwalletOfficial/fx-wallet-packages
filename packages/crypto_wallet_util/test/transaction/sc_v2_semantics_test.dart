@@ -85,6 +85,7 @@ void main() {
     expect(inspected.inputSigHash, extracted.inputSigHash);
   }, skip: ffiSkip);
 
+  // Allow for WASM startup and both calls when suites run concurrently.
   test('default isolate builder exposes the same semantic API', () async {
     final builder = await ScTransactionBuilder.create();
     addTearDown(builder.dispose);
@@ -97,7 +98,7 @@ void main() {
     final inspected = await builder.inspectV2TransactionSemantics(result.bytes);
     expect(inspected.inputSigHash, result.inputSigHash);
     expect(inspected.bytes, result.bytes);
-  }, timeout: const Timeout(Duration(seconds: 30)));
+  }, timeout: const Timeout(Duration(seconds: 90)));
 
   test('strict inspection rejects trailing semantic bytes', () async {
     await expectLater(

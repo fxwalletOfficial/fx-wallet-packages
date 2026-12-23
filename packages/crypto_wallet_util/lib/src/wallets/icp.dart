@@ -6,6 +6,7 @@ import 'package:secp256k1_ecdsa/secp256k1.dart';
 import 'package:pointycastle/asn1.dart';
 
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/compact_signature.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'package:crypto_wallet_util/src/config/constants/constants.dart';
 import 'package:crypto_wallet_util/src/config/constants/icp_constants.dart';
@@ -101,12 +102,7 @@ class IcpCoin extends WalletType {
       case IcpWalletType.stoic:
         return ED25519.verify(publicKey, signature, message);
       default:
-        final compressedPubKey =
-            EcdaSignature.privateKeyToPublicKey(privateKey).toStr();
-        final signedMessage =
-            Signature.fromCompactBytes(signature.toUint8List());
-        final pubKey = PublicKey.fromHex(compressedPubKey);
-        return pubKey.verify(signedMessage, message.toUint8List());
+        return verifyCompactSignature(publicKey, signature, message, withRecovery: false);
     }
   }
 

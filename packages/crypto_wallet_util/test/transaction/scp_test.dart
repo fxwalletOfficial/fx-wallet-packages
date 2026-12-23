@@ -34,6 +34,29 @@ void main() async {
   });
 
   group('scp digest computation', () {
+    final invalidChange = expectedAddress.replaceRange(75, 76, '9');
+
+    test('rejects an invalid change checksum during output normalization', () {
+      final raw = unsignedTx.toJson();
+      expect(raw['siacoinOutputs'][1]['unlockHash'], expectedAddress);
+      raw['siacoinOutputs'][1]['unlockHash'] = invalidChange;
+      expect(() => ScpUnsignedTransaction.normalizeFields(raw), throwsFormatException);
+    });
+
+    test('rejects an invalid change checksum on a directly supplied output before hashing', () {
+      final tx = ScpUnsignedTransaction.fromJson(unsignedJson);
+      tx.siacoinOutputs[1] = ScpSiacoinOutput(value: tx.siacoinOutputs[1].value, unlockHash: invalidChange);
+      expect(() => ScpSigHash.computeDigests(tx), throwsFormatException);
+    });
+
+    test('preserves the reference digest for uppercase recipient and change addresses', () {
+      final raw = unsignedTx.toJson();
+      for (final output in raw['siacoinOutputs'] as List) {
+        output['unlockHash'] = (output['unlockHash'] as String).toUpperCase();
+      }
+      expect(ScpSigHash.computeDigests(ScpUnsignedTransaction.fromJson(raw)), [expectedDigestHex]);
+    });
+
     test('produces the expected digest from HARDCODED_UNSIGNED_TX', () {
       final digests = ScpSigHash.computeDigests(unsignedTx);
       expect(digests.length, 1);
