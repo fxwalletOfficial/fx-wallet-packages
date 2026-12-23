@@ -153,8 +153,8 @@ class _SuiTransfer extends MoveReader {
       _objectRef();
     }
     require(address() == sender); // gas owner
-    u64(); // gas price
-    u64(); // gas budget, distinct from the simulated net fee
+    final gasPrice = u64();
+    final gasBudget = u64();
     switch (byte()) {
       case 0:
         break;
@@ -177,6 +177,8 @@ class _SuiTransfer extends MoveReader {
       sender: sender,
       recipient: recipient,
       amount: amount!,
+      gasPrice: gasPrice,
+      gasBudget: gasBudget,
       asset: asset == _native ? null : asset,
       isObject: split == null,
     );

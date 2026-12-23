@@ -28,6 +28,10 @@ class AccountTransfer {
   final String recipient;
   final BigInt amount;
   final BigInt? fee;
+  /// SUI gas price in MIST per gas unit, decoded from the signed bytes.
+  final BigInt? gasPrice;
+  /// SUI gas budget in MIST, independent of the simulated fee and storage rebate.
+  final BigInt? gasBudget;
   final String? asset;
   final bool register;
   final bool isObject;
@@ -38,6 +42,8 @@ class AccountTransfer {
     required this.recipient,
     required this.amount,
     this.fee,
+    this.gasPrice,
+    this.gasBudget,
     this.asset,
     this.register = false,
     this.isObject = false,

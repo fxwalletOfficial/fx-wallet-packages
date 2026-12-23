@@ -180,6 +180,40 @@ void main() async {
     return SuiTxData.fromMessage({'transaction': hex.encode(digest), 'tx_byte': raw});
   }
 
+  test('SUI exposes signed gas price and budget independently of the fee estimate and refund', () {
+    final original = suiData();
+    final bytes = base64Decode(original.rawTransaction);
+    // This fixture ends with two little-endian u64 gas fields and a one-byte None expiration.
+    final gas = ByteData.sublistView(bytes, bytes.length - 17);
+    gas.setUint64(0, 2000, Endian.little);
+    gas.setUint64(8, 7800000001, Endian.little);
+    final higher = loadSui(base64Encode(bytes));
+    final expected = original.transfer;
+
+    for (final (data, price, budget) in [(original, 1000, 1950000), (higher, 2000, 7800000001)]) {
+      final tx = SuiTxData.fromJson({'messageToSign': data.messageToSign.toJson(), 'fee': '0.001', 'fee_refund': '0.0002'});
+      final facts = tx.transfer;
+      expect(facts.recipient, expected.recipient);
+      expect(facts.amount, expected.amount);
+      expect(facts.gasPrice, BigInt.from(price));
+      expect(facts.gasBudget, BigInt.from(budget));
+      expect(facts.fee, isNull);
+      expect(tx.fee, '0.001');
+      expect(tx.feeRefund, '0.0002');
+      final signer = SuiTxSigner(sui, tx)..sign();
+      expect(signer.verify(), isTrue);
+    }
+  });
+
+  test('SUI rejects a gas budget change with the original digest before signing', () {
+    final tx = suiData();
+    final bytes = base64Decode(tx.rawTransaction);
+    bytes[bytes.length - 9] ^= 1; // First budget byte before the final None expiration.
+    tx.messageToSign.txByte = base64Encode(bytes);
+    expect(SuiTxSigner(sui, tx).sign, throwsFormatException);
+    expect(tx.isSigned, isFalse);
+  });
+
   for (final name in ['suiDoubleChange', 'suiUnrelatedRedeem', 'suiMixedMerge', 'suiDuplicateRedeem', 'suiMissingChange']) {
     test('SUI rejects $name even with a matching digest', () {
       final data = loadSui(vectors[name]);
