@@ -1,20 +1,30 @@
-import 'package:crypto_wallet_util/src/type/type.dart';
+import 'dart:typed_data';
+
+import 'package:crypto_wallet_util/src/wallets/sui.dart';
+
+import '../ed25519_transfer.dart';
+import 'transfer.dart';
 
 /// [SuiTxData] requires [messageToSign], [fee], [feeRefund]
 /// [messageToSign] is the parameter to be signed.
-class SuiTxData extends TxData {
+class SuiTxData extends Ed25519TransferData {
   MessageToSign messageToSign;
   String fee;
   String feeRefund;
-  String publickey = '';
+  String get publickey => signingPublicKey ?? '';
+  set publickey(String value) => signingPublicKey = value;
 
-  SuiTxData(this.messageToSign, this.fee, this.feeRefund);
+  SuiTxData(this.messageToSign, this.fee, this.feeRefund, {super.network});
 
-  factory SuiTxData.fromJson(Map<String, dynamic> json) {
+  SuiTxData.fromMessage(Map<String, dynamic> json, {AccountTransferNetwork network = AccountTransferNetwork.mainnet})
+      : this(MessageToSign.fromJson(json), '', '', network: network);
+
+  factory SuiTxData.fromJson(Map<String, dynamic> json, {AccountTransferNetwork network = AccountTransferNetwork.mainnet}) {
     return SuiTxData(
       MessageToSign.fromJson(json['messageToSign']),
-      json['fee'],
-      json['fee_refund'],
+      json['fee'].toString(),
+      json['fee_refund'].toString(),
+      network: network,
     );
   }
 
@@ -28,7 +38,20 @@ class SuiTxData extends TxData {
   }
 
   @override
+  String get rawTransaction => messageToSign.txByte;
+
+  @override
+  String get signingMessage => messageToSign.transaction;
+
+  @override
+  AccountTransfer get transfer => decodeSuiTransfer(rawTransaction, signingMessage, network);
+
+  @override
+  String addressOf(Uint8List key) => SuiCoin().publicKeyToAddress(key);
+
+  @override
   Map<String, dynamic> toBroadcast() {
+    if (!hasValidSignature) throw StateError('Invalid or unsigned Sui transaction');
     return {
       'tx': {
         'tx_bytes': messageToSign.txByte,
