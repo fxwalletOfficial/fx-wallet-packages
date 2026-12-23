@@ -3,6 +3,8 @@
 ## [Unreleased]
 ### Fixed
 
+- SOL now checks the blockhash of each message and exports signatures only while the signed request is unchanged. Use `SolTxSigner.sign()` from `package:crypto_wallet_util/transaction.dart` instead of setting signature fields manually. Encoded keys must decode to 32 bytes. Instruction bytes must be in 0–255, with strings accepted only as decimal integers.
+- `ScpTxData.toBroadcast()` now returns an independent copy of the verified transaction on each call.
 - ICP Ledger transfers now verify the original request, wallet type and signature. `IcpTxData.toBroadcast()` returns the raw public key and `isStoic` and throws `StateError` for unsigned or modified transactions. See [ICP transfer checks](test/issue_110_icp.md).
 - ALPH signing checks the transaction ID against the unsigned bytes. KAS and KLS recompute input digests when given a `KasTransfer` and commit signatures only after all inputs pass verification. See [transfer checks and limits](test/issue_110_transfers.md).
 - EIP-712 V4 rejects non-boolean elements in `bool` arrays and values wider than the declared `bytesN` array element size before signing.

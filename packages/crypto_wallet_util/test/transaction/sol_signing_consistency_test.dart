@@ -1,5 +1,7 @@
+import 'dart:convert' show base64;
 import 'dart:typed_data';
 
+import 'package:bs58check/bs58check.dart' show base58;
 import 'package:convert/convert.dart';
 import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/shortvec.dart' as shortvec;
 import 'package:crypto_wallet_util/src/transaction/sol/v2/messages/message_address_table_lookup.dart';
@@ -154,6 +156,35 @@ void main() {
         expect(signer.verify(), isFalse);
       });
 
+      List<int> messageWithData(List<int> data) => [
+        if (v0) 0x80,
+        1, 0, 1, 2, ...payer.publicKey, ...Uint8List(32), // Payer and program.
+        ...Uint8List(32), // Recent blockhash.
+        1, 1, 0, data.length, ...data, // One instruction without accounts.
+        if (v0) 0, // No address lookups.
+      ];
+
+      for (final byte in [-1, 256]) {
+        test('Message.fromList rejects instruction byte $byte before truncation', () {
+          expect(() => Message.fromList(messageWithData([byte])), throwsFormatException);
+        });
+
+        test('SolanaTransaction.deserialize rejects instruction byte $byte before truncation', () {
+          final bytes = [1, ...Uint8List(64)].followedBy(messageWithData([byte]));
+          expect(() => SolanaTransaction.deserialize(bytes), throwsFormatException);
+        });
+      }
+
+      test('preserves boundary bytes when decoding a message or a complete transaction', () {
+        final message = messageWithData([0, 255]);
+        expect(Message.fromList(message).serialize().asUint8List(), message);
+        final tx = SolanaTransaction.deserialize([1, ...Uint8List(64), ...message]);
+        final data = SolTxDataV2(tx);
+        final signer = SolTxSignerV2(payer, data)..sign();
+        expect(hex.decode(data.message), message);
+        expect(signer.verify(), isTrue);
+      });
+
       test('rejects zero signature count, trailing data and invalid header', () {
         final tx = build();
         final bytes = tx.serialize().asUint8List();
@@ -251,6 +282,57 @@ void main() {
       expect(signer.verify(), isTrue);
     });
 
+    test('checks the outer blockhash against each message before asking for either signature', () {
+      final otherMessage = Message.legacy(payer: _key(payer), instructions: [], recentBlockhash: other.address);
+      final different = hex.encode(otherMessage.serialize().asUint8List());
+      for (final data in [
+        build(valid)..blockhash = other.address,
+        build(different, legacy),
+        build(valid, different),
+      ]) {
+        final wallet = _SigningWallet(payer, payer.sign);
+        expect(SolTxSigner(wallet, data).sign, throwsFormatException);
+        expect(wallet.calls, 0);
+        expect(data.isSigned, isFalse);
+        expect(data.toBroadcast(), isEmpty);
+      }
+    });
+
+    final changes = <String, void Function(SolTxData)>{
+      'blockhash': (data) => data.blockhash = other.address,
+      'lastValidBlockHeight': (data) => data.lastValidBlockHeight = '2',
+      'fee': (data) => data.fee = 0.000005,
+    };
+    for (final change in changes.entries) {
+      test('rejects a change to ${change.key} during signing without committing either signature', () {
+        final data = build(valid, legacy);
+        final wallet = _SigningWallet(payer, (input) {
+          if (input == legacy) change.value(data);
+          return payer.sign(input);
+        });
+        expect(SolTxSigner(wallet, data).sign, throwsStateError);
+        expect(data.signature, isEmpty);
+        expect(data.initTokenAddressSignature, isNull);
+        expect(data.isSigned, isFalse);
+        expect(data.toBroadcast(), isEmpty);
+      });
+
+      test('binds exported ${change.key} to the original request with and without initialization', () {
+        for (final init in [null, legacy]) {
+          final data = build(valid, init);
+          final signer = SolTxSigner(payer, data)..sign();
+          expect(signer.verify(), isTrue);
+          final payload = data.toBroadcast();
+          expect(payload['messageToSign']['blockhash'], Pubkey.zero().toBase58());
+          expect(payload['messageToSign']['lastValidBlockHeight'], '1');
+          expect(payload['fee'], 0);
+          change.value(data);
+          expect(signer.verify(), isFalse);
+          expect(data.toBroadcast(), isEmpty);
+        }
+      });
+    }
+
     test('rejects a wallet absent from the message', () {
       final data = build(valid);
       final signer = SolTxSigner(other, data);
@@ -281,17 +363,63 @@ void main() {
       expect(signer.verify(), isFalse);
     });
 
-    test('rejects a leftover signature after the initialization message is removed', () {
+    test('keeps the initialization message and its signature bound to the signed transfer', () {
       final data = build(valid, legacy);
       final signer = SolTxSigner(payer, data)..sign();
       expect(signer.verify(), isTrue);
+      expect(data.toBroadcast()['messageToSign']['initTokenAddress'], payer.sign(legacy));
 
       data.initTokenAddress = null;
       expect(signer.verify(), isFalse);
       expect(signer.safeVerify(), isFalse);
 
       data.initTokenAddressSignature = null;
+      expect(signer.verify(), isFalse);
+      expect(data.toBroadcast(), isEmpty);
+
+      // A different valid pair must not replace the one originally approved.
+      data.initTokenAddress = valid;
+      data.initTokenAddressSignature = payer.sign(valid);
+      expect(signer.verify(), isFalse);
+      expect(data.toBroadcast(), isEmpty);
+    });
+
+    test('exports only the signed pair and supports signing a new transfer without initialization', () {
+      final data = build(valid);
+      final signer = SolTxSigner(payer, data);
+      expect(data.toBroadcast(), isEmpty);
+      data.signature = payer.sign(valid);
+      data.isSigned = true;
+      expect(signer.verify(), isFalse);
+      expect(data.toBroadcast(), isEmpty);
+
+      signer.sign();
+      expect(SolTxSigner(payer, data).verify(), isTrue);
+      expect(data.toBroadcast()['messageToSign']['transaction'], payer.sign(valid));
+      expect(data.toBroadcast()['messageToSign']['initTokenAddress'], isNull);
+      data.transaction = legacy;
+      data.signature = payer.sign(legacy);
+      expect(signer.verify(), isFalse);
+      expect(data.toBroadcast(), isEmpty);
+
+      signer.sign();
       expect(signer.verify(), isTrue);
+      expect(data.toBroadcast()['messageToSign']['transaction'], payer.sign(legacy));
+      data.signature = other.sign(legacy);
+      expect(data.toBroadcast(), isEmpty);
+    });
+
+    test('does not commit signatures if the original message pair changes during signing', () {
+      final data = build(valid, legacy);
+      final wallet = _SigningWallet(payer, (message) {
+        if (message == legacy) data.initTokenAddress = null;
+        return payer.sign(message);
+      });
+      expect(SolTxSigner(wallet, data).sign, throwsStateError);
+      expect(data.isSigned, isFalse);
+      expect(data.signature, isEmpty);
+      expect(data.initTokenAddressSignature, isNull);
+      expect(data.toBroadcast(), isEmpty);
     });
 
     for (final init in [false, true]) {
@@ -362,6 +490,111 @@ void main() {
       expect(data.signature, payer.sign(valid));
       expect(data.initTokenAddressSignature, payer.sign(init));
       expect(signer.verify(), isTrue);
+    });
+  });
+
+  group('SOL public key encoding', () {
+    for (final value in [-BigInt.one, BigInt.one << 256]) {
+      test('rejects out-of-range public key $value before serialization or signing', () {
+        final invalid = Pubkey(value);
+        final tx = SolanaTransaction.legacy(
+          payer: _key(payer),
+          recentBlockhash: Pubkey.zero().toBase58(),
+          instructions: [TransactionInstruction(keys: [], programId: invalid, data: Uint8List(0))],
+        );
+        final wallet = _SigningWallet(payer, payer.sign);
+        final data = SolTxDataV2(tx);
+        expect(invalid.toBytes, throwsFormatException);
+        expect(tx.serialize, throwsFormatException);
+        expect(SolTxSignerV2(wallet, data).sign, throwsFormatException);
+        expect(wallet.calls, 0);
+        expect(data.isSigned, isFalse);
+        expect(tx.signatures.single, Uint8List(64));
+      });
+    }
+
+    test('Pubkey.fromUint8List rejects out-of-range integers in a full-width key', () {
+      for (final byte in [-1, 256]) {
+        expect(() => Pubkey.fromUint8List([...Uint8List(31), byte]), throwsFormatException);
+      }
+    });
+
+    test('preserves the full unsigned 32-byte range', () {
+      expect(Pubkey(BigInt.zero).toBytes(), Uint8List(32));
+      final max = Pubkey((BigInt.one << 256) - BigInt.one);
+      expect(max.toBytes(), List.filled(32, 255));
+      expect(Pubkey.fromJson(max.toBase58()), max);
+    });
+
+    test('requires exactly 32 decoded bytes for Base64 public keys', () {
+      for (final length in [0, 31, 33]) {
+        final encoded = base64.encode(Uint8List(length));
+        expect(() => Pubkey.fromBase64(encoded), throwsFormatException);
+        expect(() => Pubkey.tryFromBase64(encoded), throwsFormatException);
+      }
+      expect(Pubkey.tryFromBase64(null), isNull);
+      for (final bytes in [Uint8List(32), payer.publicKey]) {
+        final encoded = base64.encode(bytes);
+        expect(Pubkey.fromBase64(encoded).toBytes(), bytes);
+        expect(Pubkey.tryFromBase64(encoded), Pubkey.fromUint8List(bytes));
+      }
+    });
+
+    test('checks the encoded size of every public key in a transaction request', () {
+      SolTxDataV2 parse({String? feePayer, String? program, String? account}) => SolTxDataV2.fromJson({
+        'feePayer': feePayer ?? payer.address,
+        'recentBlockhash': Pubkey.zero().toBase58(),
+        'instructions': [
+          {
+            'programId': program ?? Pubkey.zero().toBase58(),
+            'keys': [
+              {'pubkey': account ?? other.address, 'isSigner': false, 'isWritable': true},
+            ],
+            'data': [1],
+          },
+        ],
+      });
+
+      for (final length in [0, 31, 33]) {
+        final key = '1' * length;
+        expect(() => parse(feePayer: key), throwsFormatException);
+        expect(() => parse(program: key), throwsFormatException);
+        expect(() => parse(account: key), throwsFormatException);
+      }
+      final data = parse();
+      final signer = SolTxSignerV2(payer, data)..sign();
+      expect(signer.verify(), isTrue);
+    });
+  });
+
+  group('SOL V2 instruction data', () {
+    SolTxDataV2 parse(Object? data) => SolTxDataV2.fromJson({
+      'feePayer': payer.address,
+      'recentBlockhash': Pubkey.zero().toBase58(),
+      'instructions': [
+        {'programId': Pubkey.zero().toBase58(), 'keys': [], 'data': []},
+        {'programId': Pubkey.zero().toBase58(), 'keys': [], 'data': data},
+      ],
+    });
+
+    test('preserves empty data and exact byte values in the signed message', () {
+      final data = parse([0, '1', 2.0, '255', 255]);
+      final signer = SolTxSignerV2(payer, data)..sign();
+      final instructions = Message.fromList(hex.decode(data.message)).instructions;
+      expect(instructions.first.data, isEmpty);
+      expect(base58.decode(instructions.last.data), [0, 1, 2, 255, 255]);
+      expect(signer.verify(), isTrue);
+    });
+
+    for (final value in [-1, 256, 1.9, double.nan, double.infinity, null, false, '-1', '256', '1.9', 'invalid']) {
+      test('rejects invalid instruction byte $value of type ${value.runtimeType} during parsing', () {
+        expect(() => parse([0, value, 255]), throwsFormatException);
+      });
+    }
+
+    test('requires a byte list for every instruction', () {
+      expect(() => parse(null), throwsFormatException);
+      expect(() => parse('1'), throwsFormatException);
     });
   });
 

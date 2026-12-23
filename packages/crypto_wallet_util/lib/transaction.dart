@@ -13,8 +13,7 @@ export 'src/forked_lib/xrpl_dart/src/xrpl/models/base/transaction.dart'
     show XRPTransaction;
 export 'src/transaction/ckb/tx_signer.dart';
 export 'src/transaction/ckb/tx_data.dart';
-export 'src/transaction/sol/tx_signer.dart';
-export 'src/transaction/sol/tx_data.dart';
+export 'src/transaction/sol/tx_data.dart' show SolTxData, SolTxSigner;
 export 'src/transaction/sol/v2/tx_signer.dart';
 export 'src/transaction/sol/v2/tx_data.dart';
 export 'src/transaction/sol/v2/solana.dart';

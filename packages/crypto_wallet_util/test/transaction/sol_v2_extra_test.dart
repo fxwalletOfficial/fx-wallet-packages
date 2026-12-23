@@ -26,6 +26,9 @@ class TestProgram extends Program {
   TestProgram(super.pubkey);
 }
 
+// Base58 text length varies. Build distinct fixtures from full-width public keys.
+String _testAddress(int byte) => base58.encode(Uint8List.fromList(List.filled(nacl.pubkeyLength, byte)));
+
 void main() {
   group('Buffer comprehensive tests', () {
     test('BufferEncoding enum', () {
@@ -814,15 +817,13 @@ void main() {
       expect(derivedPubkey3, isNot(derivedPubkey));
 
       // Test with different base pubkey
-      final differentBase =
-          Pubkey.fromBase58('22222222222222222222222222222222');
+      final differentBase = Pubkey.fromBase58(_testAddress(2));
       final derivedPubkey4 =
           Pubkey.createWithSeed(differentBase, seed, programId);
       expect(derivedPubkey4, isNot(derivedPubkey));
 
       // Test with different program ID
-      final differentProgram =
-          Pubkey.fromBase58('33333333333333333333333333333333');
+      final differentProgram = Pubkey.fromBase58(_testAddress(3));
       final derivedPubkey5 =
           Pubkey.createWithSeed(basePubkey, seed, differentProgram);
       expect(derivedPubkey5, isNot(derivedPubkey));
@@ -869,7 +870,7 @@ void main() {
       final testKeys = [
         '11111111111111111111111111111111',
         'J6XAG36WMVKVpyAknbRE5h3trsNi2mDjZUy2v2pvT1Jk',
-        '22222222222222222222222222222222',
+        _testAddress(2),
       ];
 
       for (final keyString in testKeys) {
@@ -1061,7 +1062,7 @@ void main() {
     // Test data setup
     final payer =
         Pubkey.fromBase58('J6XAG36WMVKVpyAknbRE5h3trsNi2mDjZUy2v2pvT1Jk');
-    final receiver = Pubkey.fromBase58('22222222222222222222222222222222');
+    final receiver = Pubkey.fromBase58(_testAddress(2));
     final programId = Pubkey.fromBase58('11111111111111111111111111111111');
     const recentBlockhash = 'EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k';
 
@@ -1201,8 +1202,8 @@ void main() {
     });
 
     test('Message.compile() with complex account arrangements', () {
-      final signer1 = Pubkey.fromBase58('33333333333333333333333333333333');
-      final readonly1 = Pubkey.fromBase58('55555555555555555555555555555555');
+      final signer1 = Pubkey.fromBase58(_testAddress(3));
+      final readonly1 = Pubkey.fromBase58(_testAddress(5));
 
       final instruction = TransactionInstruction(
         keys: [
@@ -1518,8 +1519,7 @@ void main() {
 
     test('Message header calculation edge cases', () {
       // Test message with only readonly signers
-      final readonlySigner =
-          Pubkey.fromBase58('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+      final readonlySigner = Pubkey.fromBase58(_testAddress(10));
       final instruction = TransactionInstruction(
         keys: [
           AccountMeta.signerAndWritable(payer), // writable signer
@@ -1607,7 +1607,7 @@ void main() {
 
     test('Message sorting consistency', () {
       // Test basic sorting with simple accounts
-      final otherSigner = Pubkey.fromBase58('33333333333333333333333333333333');
+      final otherSigner = Pubkey.fromBase58(_testAddress(3));
 
       final instruction = TransactionInstruction(
         keys: [
@@ -1695,11 +1695,7 @@ void main() {
     });
 
     test('Message performance with large number of accounts', () {
-      // Create a message with many unique accounts (using valid base58 characters)
-      final manyAccounts = List.generate(20, (i) {
-        final baseStr = 'A' * 31 + (i + 1).toString();
-        return Pubkey.fromBase58(baseStr.substring(0, 32).padLeft(32, 'A'));
-      });
+      final manyAccounts = List.generate(20, (i) => Pubkey.fromBase58(_testAddress(i + 1)));
 
       final instruction = TransactionInstruction(
         keys: manyAccounts.map((pk) => AccountMeta(pk)).toList(),
@@ -2668,9 +2664,9 @@ void main() {
     // Test data setup
     final testAuthority =
         Pubkey.fromBase58('J6XAG36WMVKVpyAknbRE5h3trsNi2mDjZUy2v2pvT1Jk');
-    final testAddress1 = Pubkey.fromBase58('22222222222222222222222222222222');
-    final testAddress2 = Pubkey.fromBase58('33333333333333333333333333333333');
-    final testAddress3 = Pubkey.fromBase58('44444444444444444444444444444444');
+    final testAddress1 = Pubkey.fromBase58(_testAddress(2));
+    final testAddress2 = Pubkey.fromBase58(_testAddress(3));
+    final testAddress3 = Pubkey.fromBase58(_testAddress(4));
 
     test('AddressLookupTableState constructor with default values', () {
       final state = AddressLookupTableState(
@@ -2765,11 +2761,7 @@ void main() {
     });
 
     test('AddressLookupTableState with many addresses', () {
-      // Create a list of many unique addresses
-      final manyAddresses = List.generate(100, (i) {
-        final addressStr = 'A' * 31 + (i + 1).toString().padLeft(1, '0');
-        return Pubkey.fromBase58(addressStr.substring(0, 32).padLeft(32, 'A'));
-      });
+      final manyAddresses = List.generate(100, (i) => Pubkey.fromBase58(_testAddress(i + 1)));
 
       final state = AddressLookupTableState(
         deactivationSlot: BigInt.from(5000),
@@ -2785,11 +2777,11 @@ void main() {
 
       // Verify all addresses are unique
       final uniqueAddresses = state.addresses.toSet();
-      expect(uniqueAddresses.length, 9);
+      expect(uniqueAddresses.length, manyAddresses.length);
     });
 
     test('AddressLookupTableAccount constructor', () {
-      final tableKey = Pubkey.fromBase58('77777777777777777777777777777777');
+      final tableKey = Pubkey.fromBase58(_testAddress(7));
       final state = AddressLookupTableState(
         deactivationSlot: BigInt.from(1000),
         lastExtendedSlot: BigInt.from(500),
@@ -2811,7 +2803,7 @@ void main() {
     });
 
     test('AddressLookupTableAccount isActive getter - active table', () {
-      final tableKey = Pubkey.fromBase58('77777777777777777777777777777777');
+      final tableKey = Pubkey.fromBase58(_testAddress(7));
       final u64Max = BigInt.parse('FFFFFFFFFFFFFFFF', radix: 16);
 
       final activeState = AddressLookupTableState(
@@ -2832,7 +2824,7 @@ void main() {
     });
 
     test('AddressLookupTableAccount isActive getter - inactive table', () {
-      final tableKey = Pubkey.fromBase58('77777777777777777777777777777777');
+      final tableKey = Pubkey.fromBase58(_testAddress(7));
 
       final inactiveState = AddressLookupTableState(
         deactivationSlot: BigInt.from(1000), // Not u64 max, so inactive
@@ -2852,7 +2844,7 @@ void main() {
     });
 
     test('AddressLookupTableAccount isActive getter - boundary cases', () {
-      final tableKey = Pubkey.fromBase58('77777777777777777777777777777777');
+      final tableKey = Pubkey.fromBase58(_testAddress(7));
       final u64Max = BigInt.parse('FFFFFFFFFFFFFFFF', radix: 16);
       final u64MaxMinusOne = u64Max - BigInt.one;
 
@@ -2893,7 +2885,7 @@ void main() {
 
     test('AddressLookupTableAccount with different keys and states', () {
       final key1 = Pubkey.fromBase58('11111111111111111111111111111111');
-      final key2 = Pubkey.fromBase58('22222222222222222222222222222222');
+      final key2 = Pubkey.fromBase58(_testAddress(2));
 
       final state1 = AddressLookupTableState(
         deactivationSlot: BigInt.from(1000),
@@ -2974,7 +2966,7 @@ void main() {
     });
 
     test('AddressLookupTableAccount property consistency', () {
-      final tableKey = Pubkey.fromBase58('88888888888888888888888888888888');
+      final tableKey = Pubkey.fromBase58(_testAddress(8));
       final state = AddressLookupTableState(
         typeIndex: 7,
         deactivationSlot: BigInt.parse('FFFFFFFFFFFFFFFF', radix: 16),
@@ -3035,19 +3027,18 @@ void main() {
 
     test('AddressLookupTableAccount integration scenarios', () {
       // Scenario 1: Active lookup table with many addresses
-      final activeLookupKey =
-          Pubkey.fromBase58('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+      final activeLookupKey = Pubkey.fromBase58(_testAddress(10));
       final activeAddresses = [
         Pubkey.fromBase58('11111111111111111111111111111111'),
-        Pubkey.fromBase58('22222222222222222222222222222222'),
-        Pubkey.fromBase58('33333333333333333333333333333333'),
-        Pubkey.fromBase58('44444444444444444444444444444444'),
-        Pubkey.fromBase58('55555555555555555555555555555555'),
-        Pubkey.fromBase58('66666666666666666666666666666666'),
-        Pubkey.fromBase58('77777777777777777777777777777777'),
-        Pubkey.fromBase58('88888888888888888888888888888888'),
-        Pubkey.fromBase58('99999999999999999999999999999999'),
-        Pubkey.fromBase58('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'),
+        Pubkey.fromBase58(_testAddress(2)),
+        Pubkey.fromBase58(_testAddress(3)),
+        Pubkey.fromBase58(_testAddress(4)),
+        Pubkey.fromBase58(_testAddress(5)),
+        Pubkey.fromBase58(_testAddress(6)),
+        Pubkey.fromBase58(_testAddress(7)),
+        Pubkey.fromBase58(_testAddress(8)),
+        Pubkey.fromBase58(_testAddress(9)),
+        Pubkey.fromBase58(_testAddress(10)),
       ];
 
       final activeState = AddressLookupTableState(
@@ -3069,8 +3060,7 @@ void main() {
       expect(activeLookupTable.state.authority, testAuthority);
 
       // Scenario 2: Deactivated lookup table with no authority
-      final deactivatedLookupKey =
-          Pubkey.fromBase58('DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD');
+      final deactivatedLookupKey = Pubkey.fromBase58(_testAddress(13));
       final deactivatedState = AddressLookupTableState(
         deactivationSlot: BigInt.from(50000), // Not u64Max
         lastExtendedSlot: BigInt.from(45000),
@@ -3099,7 +3089,7 @@ void main() {
       expect(u64MaxFromCode, u64MaxDecimal);
 
       // Test with actual lookup table account
-      final tableKey = Pubkey.fromBase58('99999999999999999999999999999999');
+      final tableKey = Pubkey.fromBase58(_testAddress(9));
       final activeState = AddressLookupTableState(
         deactivationSlot: u64MaxFromCode,
         lastExtendedSlot: BigInt.from(1000),
@@ -3130,7 +3120,7 @@ void main() {
   group('SolanaTransaction comprehensive tests', () {
     // Test data setup
     final testPayer = Pubkey.fromBase58('J6XAG36WMVKVpyAknbRE5h3trsNi2mDjZUy2v2pvT1Jk');
-    final testReceiver = Pubkey.fromBase58('22222222222222222222222222222222');
+    final testReceiver = Pubkey.fromBase58(_testAddress(2));
     final testProgramId = Pubkey.fromBase58('11111111111111111111111111111111');
     const testBlockhash = 'EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k';
     final testKeypair = nacl.sign.keypair.sync();
@@ -3240,7 +3230,7 @@ void main() {
       );
 
       final lookupTableAccount = AddressLookupTableAccount(
-        key: Pubkey.fromBase58('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'),
+        key: Pubkey.fromBase58(_testAddress(10)),
         state: AddressLookupTableState(
           deactivationSlot: BigInt.parse('FFFFFFFFFFFFFFFF', radix: 16),
           lastExtendedSlot: BigInt.from(1000),
@@ -3437,7 +3427,7 @@ void main() {
       );
 
       final signature = Uint8List(nacl.signatureLength);
-      final unknownPubkey = Pubkey.fromBase58('33333333333333333333333333333333');
+      final unknownPubkey = Pubkey.fromBase58(_testAddress(3));
 
       expect(() => transaction.addSignature(unknownPubkey, signature),
           throwsA(isA<Exception>()));
@@ -3472,7 +3462,7 @@ void main() {
         keys: [
           AccountMeta.signerAndWritable(testPayer),
           AccountMeta.signerAndWritable(testReceiver),
-          AccountMeta.writable(Pubkey.fromBase58('44444444444444444444444444444444')),
+          AccountMeta.writable(Pubkey.fromBase58(_testAddress(4))),
         ],
         programId: testProgramId,
         data: Uint8List.fromList([41, 42, 43, 44]),

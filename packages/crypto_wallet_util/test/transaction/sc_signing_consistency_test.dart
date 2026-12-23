@@ -327,6 +327,25 @@ void main() {
     expect(tx.toBroadcast(), isEmpty);
   });
 
+  test('SCP exports independent copies of the verified transaction including nested fields', () {
+    final tx = ScpTxData.fromUnsigned(_unsignedScp());
+    final signer = ScpTxSigner(wallet, tx)..sign();
+    final first = tx.toBroadcast()['data'];
+    final second = tx.toBroadcast()['data'];
+    final signed = jsonEncode(tx.transaction);
+
+    first['transactionSignatures'][1]['signature'] = '';
+    first['siacoinOutputs'][0]['value'] = '9';
+    expect(jsonEncode(tx.transaction), signed);
+    expect(signer.verify(), isTrue);
+    expect(jsonEncode(second), signed);
+
+    tx.transaction['minerFees'][0] = '2';
+    expect(jsonEncode(second), signed);
+    expect(signer.verify(), isFalse);
+    expect(tx.toBroadcast(), isEmpty);
+  });
+
   test('SCP rejects a same-length replacement digest and a changed fee before signing', () {
     for (final changeFee in [false, true]) {
       final tx = _fromRaw(_unsignedScp());

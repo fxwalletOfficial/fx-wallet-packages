@@ -138,5 +138,5 @@ class ScpTxData extends TxData {
   Map<String, dynamic> toJson() => {'transaction_scp': transaction, 'to_sign': toSign};
 
   @override
-  Map<String, dynamic> toBroadcast() => matchesSignedTransaction ? {'data': transaction} : {};
+  Map<String, dynamic> toBroadcast() => matchesSignedTransaction ? {'data': copyScTransaction(transaction)} : {};
 }

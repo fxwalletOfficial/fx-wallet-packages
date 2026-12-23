@@ -1,13 +1,4 @@
-import 'dart:typed_data';
-
-import 'package:crypto_wallet_util/src/transaction/sol/tx_data.dart';
-import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/nacl.dart' as nacl;
-import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/pubkey.dart';
-import 'package:crypto_wallet_util/src/transaction/sol/v2/messages/message.dart';
-import 'package:crypto_wallet_util/src/transaction/sol/v2/transactions/transaction.dart';
-import 'package:crypto_wallet_util/src/type/tx_signer_type.dart';
-import 'package:crypto_wallet_util/src/type/wallet_type.dart';
-import 'package:crypto_wallet_util/src/utils/utils.dart';
+part of 'tx_data.dart';
 
 /// Require [SolTxData] and wallet. 
 class SolTxSigner extends TxSigner {
@@ -34,27 +25,32 @@ class SolTxSigner extends TxSigner {
   @override
   SolTxData sign() {
     final key = _signerKey;
-    final transaction = txData.transaction;
-    final init = txData.initTokenAddress;
-    final tx = _parse(transaction);
+    final request = txData._signingRequest;
+    final init = request.initTokenAddress;
+    final tx = _parse(request.transaction);
     final initTx = init == null ? null : _parse(init);
+    if (tx.blockhash != request.blockhash || (initTx != null && initTx.blockhash != request.blockhash)) {
+      throw const FormatException('Solana blockhash does not match the signing request');
+    }
     tx.signerIndex(key);
     initTx?.signerIndex(key);
 
-    final signature = wallet.sign(transaction);
+    final signature = wallet.sign(request.transaction);
     tx.addSignature(key, _signatureBytes(signature));
     final initSignature = init == null ? null : wallet.sign(init);
     initTx?.addSignature(key, _signatureBytes(initSignature));
 
+    if (request != txData._signingRequest) throw StateError('Solana request changed during signing');
     txData.signature = signature;
     txData.initTokenAddressSignature = initSignature;
+    txData._signed = (request, signature, initSignature);
     txData.isSigned = true;
     return txData;
   }
 
   @override
   bool verify() {
-    if (!txData.isSigned) return false;
+    if (!txData._matchesSignedTransaction) return false;
     try {
       final key = _signerKey;
       _parse(txData.transaction).addSignature(key, _signatureBytes(txData.signature));
