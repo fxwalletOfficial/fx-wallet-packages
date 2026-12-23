@@ -1,3 +1,9 @@
+import 'dart:typed_data';
+
+import 'package:collection/collection.dart' show ListEquality;
+import 'package:convert/convert.dart' show hex;
+import 'package:crypto_wallet_util/src/utils/blake2b.dart';
+
 /// Data models for SCP (SiaCoin Prime) transactions.
 ///
 /// The unsigned transaction structure differs from SC: uses `parentID` +
@@ -45,6 +51,13 @@ class ScpUnsignedTransaction {
 
   static void _checkAddress(Object? address) {
     if (address is! String || !_addressPattern.hasMatch(address)) throw const FormatException('Invalid SCP output address');
+
+    // Only the 32-byte unlock hash is signed. Check the address suffix before confirmation or signing.
+    final bytes = Uint8List.fromList(hex.decode(address));
+    final checksum = Blake2b.getBlake2bHash(bytes.sublist(0, 32));
+    if (!const ListEquality<int>().equals(bytes.sublist(32), checksum.sublist(0, 6))) {
+      throw const FormatException('Invalid SCP output address checksum');
+    }
   }
 
   static void _checkTimelock(Object? value) {

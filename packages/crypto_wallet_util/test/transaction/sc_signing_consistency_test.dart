@@ -57,6 +57,8 @@ class _TwoInputBridge implements ScWasmBridge {
 
 Future<ScTxData> _sc() => ScTransactionBuilder(wasmBridge: _TwoInputBridge()).build(ScUnsignedTransaction(minerFee: '1'));
 
+const _scpRecipient = '0101010101010101010101010101010101010101010101010101010101010101f40ceaf86e57';
+
 Map<String, dynamic> _unsignedScp() {
   final key = dynamicToString(SiaCoin.fromPrivateKey(Uint8List.fromList(List.filled(32, 5))).publicKey);
   final ids = ['01' * 32, '02' * 32];
@@ -69,7 +71,7 @@ Map<String, dynamic> _unsignedScp() {
         },
     ],
     'siacoinOutputs': [
-      {'value': '7', 'unlockHash': '01' * 38},
+      {'value': '7', 'unlockHash': _scpRecipient},
     ],
     'minerFees': ['1'],
     'transactionSignatures': [for (final id in ids) ScpTransactionSignature(parentID: id).toJson()],
@@ -189,7 +191,7 @@ void main() {
     final canonical = _unsignedScp()..['arbitraryData'] = [base64.encode([1, 2, 3])];
     final expected = ScpTxData.fromUnsigned(canonical);
     final lower = {for (final entry in canonical.entries) entry.key.toLowerCase(): entry.value};
-    lower['siacoinoutputs'] = [{'value': '7', 'unlockhash': '01' * 38}];
+    lower['siacoinoutputs'] = [{'value': '7', 'unlockhash': _scpRecipient}];
     final original = jsonEncode(lower);
     expect(ScpSigHash.computeDigests(ScpUnsignedTransaction.fromJson(lower)), expected.toSign);
     final restored = ScpTxData.fromJson({'transaction_scp': lower, 'to_sign': expected.toSign});
@@ -211,7 +213,7 @@ void main() {
     for (final invalid in [
       _unsignedScp()..['minerfees'] = ['2'],
       _unsignedScp()..['unknown'] = [],
-      _unsignedScp()..['siacoinOutputs'] = [{'value': '1', 'unlockHash': '01' * 38, 'unlockhash': '02' * 38}],
+      _unsignedScp()..['siacoinOutputs'] = [{'value': '1', 'unlockHash': _scpRecipient, 'unlockhash': wallet.address}],
     ]) {
       expect(() => ScpTxData.fromUnsigned(invalid), throwsFormatException);
       expect(() => ScpTxData.fromJson({'transaction_scp': invalid}), throwsFormatException);
