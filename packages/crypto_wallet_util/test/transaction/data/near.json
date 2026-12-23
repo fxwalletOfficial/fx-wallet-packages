@@ -1,47 +1,13 @@
 {
-  "transfer": {
-    "transaction": {
-      "signerId": "9dc348f2c297afa9f87c361dc0979678c4a54773deec83298f14053b27dbd248",
-      "publicKey": {
-        "keyType": 0,
-        "data": "9dc348f2c297afa9f87c361dc0979678c4a54773deec83298f14053b27dbd248"
-      },
-      "nonce": "118565742000006",
-      "receiverId": "kiux.near",
-      "actions": [
-        {
-          "transfer": {
-            "deposit": "100000000000000000000000"
-          },
-          "enum": "transfer"
-        }
-      ],
-      "blockHash": "9dc01d228e72f99dbfa488f9d1b5f48b9c8c7dccd524c834dc0241d4489092f9"
-    },
-    "hash": "1f21feb3df7457d22e35b0c468ccc77b48157167344d30df9c3b31746a954514"
-  },
-  "functionCall": {
-    "transaction": {
-      "signerId": "9dc348f2c297afa9f87c361dc0979678c4a54773deec83298f14053b27dbd248",
-      "publicKey": {
-        "keyType": 0,
-        "data": "9dc348f2c297afa9f87c361dc0979678c4a54773deec83298f14053b27dbd248"
-      },
-      "nonce": "118565742000015",
-      "receiverId": "dac17f958d2ee523a2206206994597c13d831ec7.factory.bridge.near",
-      "actions": [
-        {
-          "functionCall": {
-            "methodName": "ft_transfer_call",
-            "args": "7b2272656365697665725f6964223a226b6975782e6e656172222c22616d6f756e74223a22313030303030227d",
-            "gas": 300000000000000,
-            "deposit": "10000"
-          },
-          "enum": "functionCall"
-        }
-      ],
-      "blockHash": "ed16bae5a0af975083f06c6ad6642db686bd2d64473abc2fa063eb5cf7ce419d"
-    },
-    "hash": "173ae60bd45081d1c5aae754ca7fffeda52a99bb710f50d376b7e7a57a4feffc"
-  }
+  "transfer": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"demo.near","actions":[{"transfer":{"deposit":"1000000000000000000000000"},"enum":"transfer"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"5612782230511cf13394b58d341b46e37e7f2ae95c55391838b3cabb5e5925dc","signature":"32a22fd701c873b5f95615254454058e2459e68475e10370a2b59e9e3c14c8b474572ae43121aba4f21b51d65701c08271af32d41fff0a6242a7acec5eef2402"},
+  "functionCall": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"asset.near","actions":[{"functionCall":{"methodName":"ft_transfer","args":"7b2272656365697665725f6964223a2264656d6f2e6e656172222c22616d6f756e74223a2231303030303030227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"e557497913afc1177b13dea706261289cfd335937e9dfc7043f3fecc3276ca02","signature":"ce05a564591ee881ce9376e1d640be16f891e1fa37178726bdab06b0d767edf0359f48ef34f3a1586fe9be1e6c24136a85359398c669cc8e7bf13983bd6e7d04"},
+  "storage": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"asset.near","actions":[{"functionCall":{"methodName":"storage_deposit","args":"7b226163636f756e745f6964223a2264656d6f2e6e656172227d","gas":"30000000000000","deposit":"1250000000000000000000"},"enum":"functionCall"},{"functionCall":{"methodName":"ft_transfer","args":"7b2272656365697665725f6964223a2264656d6f2e6e656172222c22616d6f756e74223a2231303030303030227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"a361e81a2afd72456445b26ca3ef34e8c35396e01310bb1972fec171777fce34","signature":"3d0e8069b8f8519ca72aed6b4ebf6394af57d741d7d15c2b36260bc32d4720aabbc2767dd0b0056e0538a025989f667a74293cd71c4dcf5061f99eaadbea310e"},
+  "nft": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"asset.near","actions":[{"functionCall":{"methodName":"nft_transfer","args":"7b2272656365697665725f6964223a2264656d6f2e6e656172222c22746f6b656e5f6964223a22546f6b656e2d31227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"2e511fa27fd8313c5cb8859dd7dee60691e010a552ec9a51979ca9544cff712d","signature":"b15cb237988d2187e7b5d25dc816f9aa38a555a14e270fe316df9ccfd0252b999b08479d87a7a6139826f15cf4062a5a721b9aa20271313b6cdaae4262ddfd0d"},
+  "badStorage": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"asset.near","actions":[{"functionCall":{"methodName":"storage_deposit","args":"7b226163636f756e745f6964223a226f746865722e6e656172227d","gas":"30000000000000","deposit":"1250000000000000000000"},"enum":"functionCall"},{"functionCall":{"methodName":"ft_transfer","args":"7b2272656365697665725f6964223a2264656d6f2e6e656172222c22616d6f756e74223a2231303030303030227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"26a1bff2031c6022501a9a25d980139ab02dedb686b5da13424d294d83bb509a","signature":"f756bb4b5969c8dbaa9f0846e4398e1d5f69c154be410b2054fab7d9f1c7fb73538e08ad75873f07713decf2e8e1772154d24ab95c3611e406bc453f06e8a50d"},
+  "duplicateRecipient": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"asset.near","actions":[{"functionCall":{"methodName":"ft_transfer","args":"7b2272656365697665725f6964223a226f746865722e6e656172222c2272656365697665725f6964223a2264656d6f2e6e656172222c22616d6f756e74223a2231303030303030227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"8e137df2e2deac8ce9e8136fd0b33c69f9273fecb53c86dead3a353f37442829"},
+  "badDeposit": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"asset.near","actions":[{"functionCall":{"methodName":"storage_deposit","args":"7b226163636f756e745f6964223a2264656d6f2e6e656172227d","gas":"30000000000000","deposit":"1000000000000000000000000"},"enum":"functionCall"},{"functionCall":{"methodName":"ft_transfer","args":"7b2272656365697665725f6964223a2264656d6f2e6e656172222c22616d6f756e74223a2231303030303030227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"c3dba224ee49f1fa0e0a09f1d1ed81f18b209446299830eda4c4316b9d752fb2","signature":"32dcf060f2e6d566020c1f3a81c6cd49e898749cb92e027fbb006a52e7e894faf4b10b0b2ac3e5f08870a58b5c6b893b2283fe820fd32296764e42c33e6a520b"},
+  "badMethod": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"asset.near","actions":[{"functionCall":{"methodName":"ft_transfer_call","args":"7b2272656365697665725f6964223a2264656d6f2e6e656172222c22616d6f756e74223a2231303030303030227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"d48bc461d535569acdab6c1fb373aec3b88039bb96864df1ea2b2d993d196ff5","signature":"96d0f387bbaf226d6ce514a29fe48cd5390a6c6e7143c1592e4c516d1551476abe3518238bda92e2a7193327c3eb2687cc70ede12129515bb2b885bcab96ea05"},
+  "extra": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"asset.near","actions":[{"functionCall":{"methodName":"ft_transfer","args":"7b2272656365697665725f6964223a2264656d6f2e6e656172222c22616d6f756e74223a2231303030303030227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"},{"functionCall":{"methodName":"ft_transfer","args":"7b2272656365697665725f6964223a2264656d6f2e6e656172222c22616d6f756e74223a2231303030303030227d","gas":"100000000000000","deposit":"1"},"enum":"functionCall"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"89b1dd53fc8aa4fe1dd12fb97512c9630ef543d5fede28e7357f8c26fd261147","signature":"1cfd9c6b5913a26ae457c9cab179dbfe206fe7d93157316f6cf75719be1a5d67162a821d5d78ecac6a0688620506396b24feecb9fe147c0cbceb2b98ebf63501"},
+  "nearSmall": {"transaction":{"signerId":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28","publicKey":{"keyType":0,"data":"465c03acb2ce8245ff0a08cb529cdf4e8cae862bd2ac2b1db4b821ae1b9aaf28"},"nonce":"119978693000030","receiverId":"demo.near","actions":[{"transfer":{"deposit":"1"},"enum":"transfer"}],"blockHash":"2525252525252525252525252525252525252525252525252525252525252525"},"hash":"5a1a996558b026cd238f0d21c8d15d38960dad406b7a66525e68c54dd0860524","signature":"51161aab7456b16b792481fd1f375214d36d738d017c30524eb4450b75b399a36da25753ff0b0a17d0a4163bc1c7fe8089b2ea01e87b8fb04deece118610ac0c"},
+  "invalidHash": {"transaction":{"signerId":"9dc348f2c297afa9f87c361dc0979678c4a54773deec83298f14053b27dbd248","publicKey":{"keyType":0,"data":"9dc348f2c297afa9f87c361dc0979678c4a54773deec83298f14053b27dbd248"},"nonce":"118565742000015","receiverId":"dac17f958d2ee523a2206206994597c13d831ec7.factory.bridge.near","actions":[{"functionCall":{"methodName":"ft_transfer_call","args":"7b2272656365697665725f6964223a226b6975782e6e656172222c22616d6f756e74223a22313030303030227d","gas":300000000000000,"deposit":"10000"},"enum":"functionCall"}],"blockHash":"ed16bae5a0af975083f06c6ad6642db686bd2d64473abc2fa063eb5cf7ce419d"},"hash":"173ae60bd45081d1c5aae754ca7fffeda52a99bb710f50d376b7e7a57a4feffc"}
 }
