@@ -253,6 +253,19 @@ void main() {
       expect(signer.verify(), isFalse);
     });
 
+    test('rejects a leftover signature after the initialization message is removed', () {
+      final data = build(valid, legacy);
+      final signer = SolTxSigner(payer, data)..sign();
+      expect(signer.verify(), isTrue);
+
+      data.initTokenAddress = null;
+      expect(signer.verify(), isFalse);
+      expect(signer.safeVerify(), isFalse);
+
+      data.initTokenAddressSignature = null;
+      expect(signer.verify(), isTrue);
+    });
+
     for (final init in [false, true]) {
       final field = init ? 'initTokenAddress' : 'transaction';
       SolTxData invalid() => init ? build(valid, emptyLookup) : build(emptyLookup);

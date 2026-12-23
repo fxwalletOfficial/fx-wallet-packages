@@ -59,7 +59,8 @@ class SolTxSigner extends TxSigner {
       final key = _signerKey;
       _parse(txData.transaction).addSignature(key, _signatureBytes(txData.signature));
       final init = txData.initTokenAddress;
-      if (init != null) _parse(init).addSignature(key, _signatureBytes(txData.initTokenAddressSignature));
+      if (init == null) return txData.initTokenAddressSignature == null;
+      _parse(init).addSignature(key, _signatureBytes(txData.initTokenAddressSignature));
       return true;
     } on Exception {
       return false;
