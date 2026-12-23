@@ -328,6 +328,9 @@ class Message {
       if (version == null || lookup.writableIndexes.followedBy(lookup.readonlyIndexes).any((index) => index < 0 || index > 255)) {
         throw const FormatException('Invalid Solana lookup index');
       }
+      if (lookup.writableIndexes.isEmpty && lookup.readonlyIndexes.isEmpty) {
+        throw const FormatException('Empty Solana address table lookup');
+      }
     }
   }
 

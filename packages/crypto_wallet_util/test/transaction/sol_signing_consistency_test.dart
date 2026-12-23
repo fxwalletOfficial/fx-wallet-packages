@@ -200,6 +200,41 @@ void main() {
       }
     });
 
+    test('rejects a v0 wire message with an empty lookup entry', () {
+      final bytes = [
+        0x80, 1, 0, 1, 2,
+        ...payer.publicKey, ...Uint8List(32),
+        ...List.filled(32, 7),
+        1, 1, 1, 0, 0, // One instruction using only static accounts.
+        1, ...other.publicKey, 0, 0, // One table with no writable or readonly indexes.
+      ];
+      expect(() => Message.fromList(bytes), throwsFormatException);
+      expect(() => SolanaTransaction.deserialize([1, ...Uint8List(64), ...bytes]), throwsFormatException);
+    });
+
+    test('rejects any empty v0 lookup entry before writing a signature', () {
+      final empty = MessageAddressTableLookup(accountKey: _key(_account(3)), writableIndexes: [], readonlyIndexes: []);
+      for (final message in [build(1, 0), build(1, 2, writable: [7])]) {
+        message.addressTableLookups.add(empty);
+        final tx = SolanaTransaction(message: message);
+        final data = SolTxDataV2(tx);
+        expect(SolTxSignerV2(payer, data).sign, throwsFormatException);
+        expect(data.isSigned, isFalse);
+        expect(data.signature, isEmpty);
+        expect(tx.signature, Uint8List(64));
+      }
+    });
+
+    test('signs v0 messages with no lookups, writable-only or readonly-only lookups', () {
+      for (final message in [build(1, 0), build(1, 2, writable: [0]), build(1, 2, readonly: [0])]) {
+        final bytes = message.serialize().asUint8List();
+        final tx = SolanaTransaction(message: Message.fromList(bytes));
+        final signer = SolTxSignerV2(payer, SolTxDataV2(tx))..sign();
+        expect(signer.verify(), isTrue);
+        expect(tx.checkedMessage(), bytes);
+      }
+    });
+
     test('limits programs to static keys and instruction accounts to declared v0 lookups', () {
       final bytes = build(1, 3, writable: [255], readonly: [0]).serialize().asUint8List();
       expect(Message.fromList(bytes).instructions.single.accounts, [3]);
