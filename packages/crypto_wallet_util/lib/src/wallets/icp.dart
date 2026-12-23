@@ -71,10 +71,12 @@ class IcpCoin extends WalletType {
   }
 
   @override
-  String publicKeyToAddress(Uint8List publicKey) {
+  String publicKeyToAddress(Uint8List publicKey) => addressFromPrincipal(Principal.fromPublicKey(publicKey, icpWalletType));
+
+  String addressFromPrincipal(Principal principal) {
     final padding = asciiStringToByteArray("\x0Aaccount-id");
     final hash = getSha244Digest(Uint8List.fromList(
-        [...padding, ...principal!.bytes, ...subAccountFromID(0)]));
+        [...padding, ...principal.bytes, ...subAccountFromID(0)]));
 
     // Prepend the checksum of the hash and convert to a hex string
     final checksum = bigEndianCrc32(hash);
