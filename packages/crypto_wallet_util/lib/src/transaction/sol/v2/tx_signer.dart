@@ -6,6 +6,7 @@ import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/pubkey.dart';
 import 'package:crypto_wallet_util/src/transaction/sol/v2/tx_data.dart';
 import 'package:crypto_wallet_util/src/type/tx_signer_type.dart';
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/utils.dart' show hexToBytes;
 
 /// Provide another way to sign sol message.
 class SolTxSignerV2 extends TxSigner {
@@ -25,7 +26,7 @@ class SolTxSignerV2 extends TxSigner {
     final key = _signerKey;
     tx.signerIndex(key);
     final message = hex.encode(tx.checkedMessage());
-    final signature = Uint8List.fromList(hex.decode(wallet.sign(message)));
+    final signature = Uint8List.fromList(hexToBytes(wallet.sign(message)));
     tx.addSignature(key, signature);
     txData.message = message;
     txData.signature = hex.encode(signature);

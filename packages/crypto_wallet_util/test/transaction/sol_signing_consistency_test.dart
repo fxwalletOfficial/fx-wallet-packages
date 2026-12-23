@@ -96,13 +96,27 @@ void main() {
         final message = hex.encode(build().checkedMessage());
         final expected = other.sign(message);
         final mixed = expected.substring(0, 64).toUpperCase() + expected.substring(64);
-        for (final reply in [expected, expected.toUpperCase(), mixed]) {
+        for (final reply in [expected, expected.toUpperCase(), mixed, '0x$expected', '0x${expected.toUpperCase()}', '0x$mixed']) {
           final tx = build();
           final wallet = _SigningWallet(other, (_) => reply);
           final signer = SolTxSignerV2(wallet, SolTxDataV2(tx))..sign();
           expect(tx.signatures[1], hex.decode(expected));
           expect(signer.verify(), isTrue);
           expect(signer.txData.signature, expected);
+        }
+      });
+
+      test('rejects invalid 0x-prefixed signatures without changing state', () {
+        final message = hex.encode(build().checkedMessage());
+        final expected = other.sign(message);
+        for (final reply in ['0x0x$expected', '0x${expected.substring(1)}', '0x${expected}00', '0x${payer.sign(message)}']) {
+          final tx = build();
+          final data = SolTxDataV2(tx);
+          final wallet = _SigningWallet(other, (_) => reply);
+          expect(SolTxSignerV2(wallet, data).sign, throwsFormatException);
+          expect(data.isSigned, isFalse);
+          expect(data.signature, isEmpty);
+          expect(tx.signatures, [Uint8List(64), Uint8List(64)]);
         }
       });
 
