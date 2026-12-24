@@ -12,6 +12,8 @@
 - CKB 恢复只派生一次。在相同网络、标准单签锁和相同公钥下，分别生成短地址、新全地址和旧版 type 全地址。仅返回与本地记录逐字相同的格式。不同的锁脚本即使参数相同也拒绝。仅有地址格式校验通过，不能证明持有该账户。
 - 通过链名或路径获取 CKB、LTC、FIL 配置时，每次返回独立配置。修改另一个钱包的网络不影响原钱包、后续恢复或默认校验。显式传入的 `walletSetting` 仍由调用方持有，需要独立切网的两个钱包不能共用同一个可变对象。
 - 通过 `getMnemonicWallet`、`restoreLegacyMnemonicWallet` 和 `getPrivateKeyWallet` 使用内置默认配置时，每次导入都有独立的设置和网络参数。公开的 `chainConfigs` 和部分查询结果仍可能共享对象。需要独立配置时可直接用对应链的构造函数，例如 `BTCChain().testnet`。自定义注册项和显式传入的设置保留原有优先级。
+- 未提供显式配置时，标准助记词导入、私钥导入和地址校验统一识别 `kas` / `kaspa`、`kls` / `karlsen` 的大小写变体。配置查询保留旧版路径与前缀。旧版支持的短名仍按原始配置和地址恢复，旧版不支持的 `KASPA`、`Karlsen` 等全名变体不会自动改用短名路径。新助记词账户使用这些拼写时需显式指定 `standard: true`。`XBT` 仍对应 BTCB2，SC 和 SCP 仍是不同的钱包类型。
+- SDK 2.2.0 中，`getChainConfig('Karlsen')` 和 `getChainConfig('KARLSEN')` 返回空前缀、`BTC_PATH` 的配置。如果旧账户以 `karlsen` 导入并显式使用该配置，助记词和私钥都会生成 `kaspa:` 地址。恢复时保留原配置，核对原地址。该地址不能用作 Karlsen 收款地址。
 
 ## 对照方法
 
