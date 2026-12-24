@@ -5,7 +5,7 @@ import 'package:bs58check/bs58check.dart';
 import 'package:convert/convert.dart';
 import 'package:crypto_wallet_util/src/utils/blake2b.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 import '../move_reader.dart';
 
 final _framework = '0x${'2'.padLeft(64, '0')}';
@@ -28,7 +28,8 @@ class _SuiTransfer extends MoveReader {
   final _pure = <int, Uint8List>{};
   final _objects = <int, String>{};
   final _withdrawals = <int, String>{};
-  final _coins = <_Argument, String>{(0, 0): _native};
+  // A present entry with null type is an owned coin that requires an external lookup.
+  final _coins = <_Argument, String?>{(0, 0): _native};
 
   _SuiTransfer(super.data);
 
@@ -46,7 +47,7 @@ class _SuiTransfer extends MoveReader {
       case 1:
         require(byte() == 0); // ImmOrOwnedObject
         _objects[i] = _objectRef();
-        _coins[(1, i)] = ''; // type requires an external object lookup
+        _coins[(1, i)] = null;
       case 2:
         require(byte() == 0);
         u64(); // MaxAmountU64
@@ -56,6 +57,12 @@ class _SuiTransfer extends MoveReader {
       default:
         throw const FormatException('Invalid SUI input');
     }
+  }
+
+  String? _takeCoin(_Argument coin) {
+    // A missing entry was never a coin or has already been consumed.
+    require(_coins.containsKey(coin));
+    return _coins.remove(coin);
   }
 
   _Argument _arg() {
@@ -102,9 +109,9 @@ class _SuiTransfer extends MoveReader {
             require(split == null && coin.$1 == 1 && _withdrawals.remove(coin.$2) == type);
             _coins[(2, i)] = type;
           } else {
-            require(coin == source && (function == 'destroy_zero' || function == 'send_funds') && (asset == '' || asset == type));
+            require(coin == source && (function == 'destroy_zero' || function == 'send_funds') && (asset == null || asset == type));
             // Both functions consume the source by value. A second change cannot replace the first.
-            require(_coins.remove(coin) != null);
+            _takeCoin(coin);
             asset = type;
             if (function == 'send_funds') change = _value(32).address();
           }
@@ -122,11 +129,11 @@ class _SuiTransfer extends MoveReader {
           for (var j = 0; j < count; j++) {
             final input = _arg();
             mergeTargets.remove(input);
-            final type = _coins.remove(input);
-            require(type != null && _coins.containsKey(target));
-            if (type != '') {
-              require(_coins[target] == '' || _coins[target] == type);
-              _coins[target] = type!;
+            final type = _takeCoin(input);
+            require(_coins.containsKey(target));
+            if (type != null) {
+              require(_coins[target] == null || _coins[target] == type);
+              _coins[target] = type;
             }
           }
           mergeTargets.add(target);
@@ -179,7 +186,8 @@ class _SuiTransfer extends MoveReader {
       amount: amount!,
       gasPrice: gasPrice,
       gasBudget: gasBudget,
-      asset: asset == _native ? null : asset,
+      // Preserve the public asset encoding for clients that predate AccountAssetKind.
+      asset: asset == _native ? null : asset ?? '',
       isObject: split == null,
     );
   }

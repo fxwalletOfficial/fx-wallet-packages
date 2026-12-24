@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+
+- Local SOL signing and verification with `SolTxSigner` and `SolTxSignerV2` now require a `SolCoin`. Use `SolanaTransaction.addSignature()` for externally produced signatures. Both entry points validate the message before asking the wallet to sign, including the optional initialization message in the legacy flow.
+- Use `AlphTxSigner.forTransfer` and `KasTxSigner.forTransfer` with independently confirmed payment details for ALPH, KAS and KLS. The original constructors remain available. Without payment context, ALPH checks the transaction ID and KAS/KLS rely on supplied input digests. Both KAS/KLS paths reject changes to the transaction during signing.
+- `AccountTransfer.assetKind` is available through the `AccountTransferAsset` extension. An unresolved SUI coin reports `AccountAssetKind.unknown`. Existing `asset` values and the `AccountTransfer` interface are unchanged.
+
 ### Fixed
 
 - SOL now checks the blockhash of each message and exports signatures only while the signed request is unchanged. Use `SolTxSigner.sign()` from `package:crypto_wallet_util/transaction.dart` instead of setting signature fields manually. Encoded keys must decode to 32 bytes. Instruction bytes must be in 0–255, with strings accepted only as decimal integers.

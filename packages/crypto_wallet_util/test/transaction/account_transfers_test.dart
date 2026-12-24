@@ -11,6 +11,20 @@ import 'package:test/test.dart';
 // Expected detached signatures were generated independently with Node Ed25519.
 Map<String, dynamic> _read(String name) => jsonDecode(File('test/transaction/data/$name.json').readAsStringSync());
 
+// Keep this implementation limited to the original public interface.
+class _LegacyTransfer implements AccountTransfer {
+  @override
+  final String sender = 'sender', recipient = 'recipient';
+  @override
+  final BigInt amount = BigInt.one;
+  @override
+  final BigInt? fee = null, gasPrice = null, gasBudget = null, storageDeposit = null;
+  @override
+  final String? asset = '', tokenId = null, senderPublicKey = null;
+  @override
+  final bool register = false, isObject = false;
+}
+
 class _BadAlgo extends AlgoCoin {
   @override
   String sign(String message) => '${super.sign(message)}00';
@@ -103,6 +117,8 @@ void main() async {
     expect(parse(vectors['aptToken']).asset, endsWith('::demo::Token'));
     expect(parse(vectors['aptRegister']).register, isTrue);
     expect(parse(vectors['aptNft']).isObject, isTrue);
+    expect(parse(vectors['aptNft']).assetKind, AccountAssetKind.object);
+    expect(parse(vectors['aptToken']).assetKind, AccountAssetKind.token);
     expect(parse(aptData().transaction).fee, BigInt.from(10000));
     expect(() => parse('${aptData().transaction}00'), throwsFormatException);
     expect(() => parse('00'), throwsFormatException);
@@ -111,6 +127,8 @@ void main() async {
   test('ALGO accepts ASA opt-in and transfers but rejects rekey and malformed maps', () {
     AccountTransfer parse(String raw) => AlgoTxData(transaction: raw, to_sign: '5458$raw').transfer;
     expect(parse(vectors['algoToken']).asset, '42');
+    expect(parse(vectors['algoToken']).assetKind, AccountAssetKind.token);
+    expect(algoData().transfer.assetKind, AccountAssetKind.native);
     expect(parse(vectors['algoRegister']).register, isTrue);
     expect(parse(algoData().transaction).fee, BigInt.from(1000));
     for (final raw in [vectors['algoRekey'], '82a16101a16102', '${algoData().transaction}00', '81', 'ff']) {
@@ -179,6 +197,27 @@ void main() async {
     final digest = Blake2b.getBlake2bHash(Uint8List.fromList([0, 0, 0, ...base64Decode(raw)]));
     return SuiTxData.fromMessage({'transaction': hex.encode(digest), 'tx_byte': raw});
   }
+
+  test('existing AccountTransfer implementations can use the public asset kind extension', () {
+    final AccountTransfer transfer = _LegacyTransfer();
+    expect(transfer.assetKind, AccountAssetKind.unknown);
+  });
+
+  test('SUI distinguishes unresolved coin types from native coins and transferred objects', () {
+    for (final name in ['suiToken', 'suiMerged', 'suiMergeChain']) {
+      final coin = loadSui(vectors[name]).transfer;
+      expect(coin.assetKind, AccountAssetKind.unknown);
+      expect(coin.asset, isEmpty);
+    }
+    for (final name in ['suiBalance', 'suiSameTypeMerge']) {
+      final native = loadSui(vectors[name]).transfer;
+      expect(native.assetKind, AccountAssetKind.native);
+      expect(native.asset, isNull);
+    }
+    final object = loadSui(vectors['suiNft']).transfer;
+    expect(object.assetKind, AccountAssetKind.object);
+    expect(object.asset, isNotEmpty);
+  });
 
   test('SUI exposes signed gas price and budget independently of the fee estimate and refund', () {
     final original = suiData();

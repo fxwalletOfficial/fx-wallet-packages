@@ -11,6 +11,17 @@ class _InvalidAlphReply extends AlphCoin {
   String sign(String message) => '11' * 64;
 }
 
+class _DuringAlphSign extends AlphCoin {
+  _DuringAlphSign(this.onSign);
+  final void Function() onSign;
+
+  @override
+  String sign(String message) {
+    onSign();
+    return super.sign(message);
+  }
+}
+
 void main() {
   final fixture = jsonDecode(File('test/transaction/data/alph.json').readAsStringSync());
   final wallet = AlphCoin.fromPrivateKey(List<int>.filled(32, 1));
@@ -23,6 +34,71 @@ void main() {
     unsignedTx: '00000080007530c1174876e80001ae31075b${'42' * 32}00${publicKey}01c40de0b6b3a764000000${'33' * 32}${'00' * 10}',
     txId: '11af4e7d654ff6cf8f4c70be17bfdd2b7aa5b5bf592e02af7db49d6973fcd2a4',
   );
+
+  group('AlphTxSigner.forTransfer', () {
+    final owner = AlphCoin.fromPrivateKey([...List.filled(31, 0), 1]);
+    final amount = BigInt.from(10).pow(18);
+    final fee = BigInt.from(3000000000000000);
+    AlphTxData fresh() => AlphTxData(unsignedTx: payment.unsignedTx, txId: payment.txId);
+    AlphTransfer approval({int network = 0, String? from, String? to, BigInt? value, BigInt? cost, BigInt? limit, String? token}) =>
+        AlphTransfer(
+          networkId: network, sender: from ?? sender, recipient: to ?? recipient,
+          amount: value ?? amount, fee: cost ?? fee, maximumDebit: limit, tokenId: token,
+        );
+
+    test('ordinary and sweep payments keep the original signature and exact approved amount', () {
+      final original = AlphTxSigner(owner, fresh()).sign().toBroadcast();
+      for (final limit in [null, amount + fee, amount + fee + BigInt.one]) {
+        final signer = AlphTxSigner.forTransfer(owner, fresh(), transfer: approval(limit: limit));
+        expect(signer.checkTxData(), isTrue);
+        expect(signer.sign().toBroadcast(), original);
+        expect(signer.verify(), isTrue);
+        expect(AlphTxSigner.forTransfer(owner, signer.txData, transfer: approval(to: sender)).verify(), isFalse);
+      }
+    });
+
+    test('rejects mismatched payment facts before signing, including a sweep below the cap', () {
+      for (final context in [
+        approval(network: 1), approval(from: recipient), approval(to: sender), approval(value: amount + BigInt.one),
+        approval(cost: fee + BigInt.one), approval(token: '11' * 32), approval(limit: amount + fee - BigInt.one),
+        approval(limit: amount + fee, value: amount - BigInt.one), approval(limit: amount + fee, token: '11' * 32),
+      ]) {
+        final tx = fresh();
+        final signer = AlphTxSigner.forTransfer(owner, tx, transfer: context);
+        expect(signer.checkTxData(), isFalse);
+        expect(signer.sign, throwsFormatException);
+        expect(tx.isSigned, isFalse);
+        expect(tx.toBroadcast(), isEmpty);
+      }
+      expect(AlphTxSigner.forTransfer(wallet, fresh(), transfer: approval()).sign, throwsFormatException);
+    });
+
+    test('a token payment requires the confirmed token ID and quantity', () {
+      // One token output with 0.001 ALPH and seven units. ID computed independently with Python hashlib.
+      final id = 'aa' * 32;
+      final tx = AlphTxData(
+        unsignedTx: '00000080007530c1174876e80001ae31075b${'42' * 32}00${publicKey}01'
+            'c3038d7ea4c6800000${'33' * 32}${'00' * 8}01${id}0700',
+        txId: 'a3d6a75f572e84707719521501aac8e1ac72bb1335b5493597320fe381a8489c',
+      );
+      final units = BigInt.from(7);
+      expect(AlphTxSigner.forTransfer(owner, tx, transfer: approval(token: 'bb' * 32, value: units)).sign, throwsFormatException);
+      expect(AlphTxSigner.forTransfer(owner, tx, transfer: approval(token: id, value: BigInt.one)).sign, throwsFormatException);
+      expect(tx.isSigned, isFalse);
+      final signer = AlphTxSigner.forTransfer(owner, tx, transfer: approval(token: id, value: units))..sign();
+      expect(signer.verify(), isTrue);
+      expect(tx.toBroadcast(), isNotEmpty);
+    });
+
+    test('does not commit a signature if the raw transaction changes during signing', () {
+      final tx = fresh();
+      final signer = _DuringAlphSign(() => tx.unsignedTx += '00')..initFromPrivateKey(owner.privateKey);
+      expect(AlphTxSigner.forTransfer(signer, tx, transfer: approval()).sign, throwsStateError);
+      expect(tx.signature, isEmpty);
+      expect(tx.isSigned, isFalse);
+      expect(tx.toBroadcast(), isEmpty);
+    });
+  });
 
   test('decoding enforces the caller network without hardcoding mainnet', () {
     for (final network in [0, 1, 2]) {
@@ -95,6 +171,7 @@ void main() {
     final tx = AlphTxData(unsignedTx: payment.unsignedTx, txId: payment.txId);
     final before = tx.toJson();
     final wrongSigner = AlphTxSigner(kas, tx);
+    expect(wrongSigner.checkTxData(), isFalse);
     expect(wrongSigner.sign, throwsArgumentError);
     expect(tx.toJson(), before);
     expect(tx.message, isEmpty);
@@ -102,6 +179,7 @@ void main() {
     expect(tx.toBroadcast(), isEmpty);
 
     final signer = AlphTxSigner(alph, tx);
+    expect(signer.checkTxData(), isTrue);
     signer.sign();
     expect(signer.verify(), isTrue);
     expect(wrongSigner.verify(), isFalse);
@@ -160,7 +238,9 @@ void main() {
 
   test('rejects a different digest before signing', () {
     final tx = AlphTxData.fromJson(fixture)..txId = '00' * 32;
-    expect(AlphTxSigner(wallet, tx).sign, throwsFormatException);
+    final signer = AlphTxSigner(wallet, tx);
+    expect(signer.checkTxData(), isFalse);
+    expect(signer.sign, throwsFormatException);
     expect(tx.toBroadcast(), isEmpty);
   });
 

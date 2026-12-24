@@ -10,7 +10,7 @@ import 'package:crypto/crypto.dart';
 import 'package:crypto_wallet_util/src/utils/hex.dart' show decodeBigInt;
 import 'package:crypto_wallet_util/src/wallets/icp.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 
 part 'ledger_transfer_args.dart';
 

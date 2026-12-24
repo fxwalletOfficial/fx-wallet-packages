@@ -6,7 +6,7 @@ import 'package:crypto_wallet_util/src/utils/compact_signature.dart';
 import 'package:crypto_wallet_util/src/wallets/fil.dart';
 import 'package:secp256k1_ecdsa/secp256k1.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 import 'fil_lib.dart';
 import 'transfer.dart';
 

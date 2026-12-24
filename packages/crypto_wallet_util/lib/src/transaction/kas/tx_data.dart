@@ -77,12 +77,14 @@ class KasTxData extends TxData {
       inputs[i].signatureScript = scripts[i];
     }
     messages = hashes;
-    _signedSnapshot = jsonEncode(toJson());
+    _signedSnapshot = _snapshot;
     isSigned = true;
   }
 
+  String get _snapshot => jsonEncode(toJson());
+
   /// The public models remain mutable. Never export a different transaction after signing.
-  bool get matchesSignedTransaction => isSigned && _signedSnapshot == jsonEncode(toJson());
+  bool get matchesSignedTransaction => isSigned && _signedSnapshot == _snapshot;
 
   @override
   Map<String, dynamic> toBroadcast() {

@@ -1,29 +1,54 @@
 part of 'tx_data.dart';
 
-/// Pass [transfer] for V1 payments. Digest-only callers cannot prove the previous outputs.
+/// Use [KasTxSigner.forTransfer] for KAS and KLS payments.
 class KasTxSigner extends TxSigner {
   @override
   final KasTxData txData;
   final KasTransfer? transfer;
 
+  /// Compatibility entry point. Without [transfer] only the supplied input digests are available.
   KasTxSigner(WalletType wallet, this.txData, {this.transfer}) : super(wallet: wallet);
+
+  /// Recompute each V1 payment digest from the confirmed outputs and previous UTXOs.
+  KasTxSigner.forTransfer(KasCoin wallet, KasTxData txData, {required KasTransfer transfer}) : this(wallet, txData, transfer: transfer);
+
+  @override
+  bool checkTxData() {
+    if (txData.isSigned) return verify();
+    try {
+      _checkedMessages();
+      return true;
+    } on StateError {
+      return false;
+    } on FormatException {
+      return false;
+    } on ArgumentError {
+      return false;
+    }
+  }
 
   static final _digest = RegExp(r'^[0-9a-fA-F]{64}$');
   static final _signature = RegExp(r'^[0-9a-fA-F]{128}$');
   static final _script = RegExp(r'^41[0-9a-fA-F]{128}01$');
 
-  @override
-  KasTxData sign() {
+  List<String> _checkedMessages() {
     if (wallet is! KasCoin) throw ArgumentError('KAS/KLS signing requires a KasCoin wallet');
     if (txData.isSigned || txData.messages.isNotEmpty) throw StateError('KAS/KLS transaction already signed');
     final inputs = txData.inputs;
-    final messages = transfer?.check(txData) ?? inputs.map((input) => input.signatureScript).toList();
+    final context = transfer;
+    final messages = context?.check(txData) ?? inputs.map((input) => input.signatureScript).toList();
     if (inputs.isEmpty || inputs.toSet().length != inputs.length || !messages.every(_digest.hasMatch)) {
       throw const FormatException('Invalid KAS/KLS signing messages');
     }
-    final context = transfer;
     if (context != null && !_matchesSender(context)) throw const FormatException('KAS/KLS signing account mismatch');
-    // Commit only after every input has a valid signature for its own digest.
+    return messages;
+  }
+
+  @override
+  KasTxData sign() {
+    final messages = _checkedMessages();
+    // Even digest-only callers can check that the transaction did not change during signing.
+    final original = txData._snapshot;
     final scripts = <String>[];
     for (final message in messages) {
       final signature = wallet.sign(message);
@@ -31,6 +56,7 @@ class KasTxSigner extends TxSigner {
       if (!wallet.verify(signature, message)) throw const FormatException('Invalid KAS/KLS signature');
       scripts.add(script);
     }
+    if (original != txData._snapshot) throw StateError('KAS/KLS transaction changed during signing');
     txData._setSignatures(messages, scripts);
     return txData;
   }

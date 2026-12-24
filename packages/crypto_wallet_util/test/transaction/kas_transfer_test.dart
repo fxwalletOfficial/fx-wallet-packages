@@ -29,6 +29,20 @@ const kasVectors = [
   ),
 ];
 
+class _DuringKasSign extends KasCoin {
+  _DuringKasSign(KasCoin account, this.onSign) : super(setting: account.setting) {
+    initFromPrivateKey(account.privateKey);
+  }
+
+  final void Function() onSign;
+
+  @override
+  String sign(String message) {
+    onSign();
+    return super.sign(message);
+  }
+}
+
 void main() {
   for (final v in kasVectors) {
     final utxos = [
@@ -51,6 +65,63 @@ void main() {
         Output(scriptPublicKey: ScriptPublicKey(version: 0, scriptPublicKey: v.senderScript), amount: 10100000 - v.fee),
       ],
     );
+
+    final owner = KasCoin.fromPrivateKey(
+      [...List.filled(31, 0), v.chain == KAS_PREFIX ? 1 : 2], WalletSetting(bip44Path: '', prefix: v.chain),
+    );
+
+    test('${v.chain} forTransfer signs the approved hashes and remains verifiable by the old entry point', () {
+      final signer = KasTxSigner.forTransfer(owner, transaction(), transfer: transfer());
+      expect(signer.checkTxData(), isTrue);
+      final signed = signer.sign();
+      expect(signed.messages, v.hashes);
+      expect(signed.toBroadcast()['transaction']['outputs'], transaction().toJson()['transaction_kaspa']['outputs']);
+      expect(signer.verify(), isTrue);
+      expect(KasTxSigner(owner, signed, transfer: transfer()).verify(), isTrue);
+      expect(KasTxSigner.forTransfer(owner, signer.txData, transfer: transfer(fee: v.fee + 1)).verify(), isFalse);
+    });
+
+    test('${v.chain} forTransfer accepts a single output spending the selected inputs minus the fee', () {
+      final amount = 110100000 - v.fee;
+      final tx = transaction();
+      tx.outputs.removeLast();
+      tx.outputs.single.amount = amount;
+      final context = KasTransfer(
+        chain: v.chain, sender: v.sender, recipient: v.recipient, inputs: utxos, amount: BigInt.from(amount), fee: BigInt.from(v.fee),
+      );
+      final hashes = context.signingHashes(tx);
+      for (final (index, input) in tx.inputs.indexed) {
+        input.signatureScript = hashes[index];
+      }
+      final signer = KasTxSigner.forTransfer(owner, tx, transfer: context);
+      expect(signer.checkTxData(), isTrue);
+      signer.sign();
+      expect(signer.verify(), isTrue);
+      expect(tx.toBroadcast()['transaction']['outputs'].single['amount'], amount);
+    });
+
+    test('${v.chain} forTransfer rejects stale input digests and missing UTXOs before signing', () {
+      for (final missingInput in [false, true]) {
+        final context = transfer(inputs: missingInput ? utxos.take(1).toList() : utxos);
+        final tx = transaction();
+        if (!missingInput) tx.inputs.last.signatureScript = '00' * 32;
+        final before = tx.toJson();
+        final signer = KasTxSigner.forTransfer(owner, tx, transfer: context);
+        expect(signer.checkTxData(), isFalse);
+        expect(signer.sign, throwsFormatException);
+        expect(tx.toJson(), before);
+        expect(tx.isSigned, isFalse);
+        expect(tx.toBroadcast(), isEmpty);
+      }
+    });
+
+    test('${v.chain} digest-only preflight rejects malformed input hashes', () {
+      final tx = transaction()..inputs.last.signatureScript = '00';
+      final signer = KasTxSigner(owner, tx);
+      expect(signer.checkTxData(), isFalse);
+      expect(signer.sign, throwsFormatException);
+      expect(tx.isSigned, isFalse);
+    });
 
     test('${v.chain} checks the sender when verifying digest-only signatures with a transfer', () {
       final context = transfer();
@@ -80,6 +151,28 @@ void main() {
     }
 
     for (final withTransfer in [true, false]) {
+      test('${v.chain} never commits scripts if outputs change while signing (transfer: $withTransfer)', () {
+        final tx = transaction();
+        final account = _DuringKasSign(owner, () => tx.outputs.first.amount++);
+        final signer = withTransfer ? KasTxSigner.forTransfer(account, tx, transfer: transfer()) : KasTxSigner(account, tx);
+        expect(signer.checkTxData(), isTrue);
+        expect(signer.sign, throwsStateError);
+        expect(tx.inputs.map((input) => input.signatureScript), v.hashes);
+        expect(tx.messages, isEmpty);
+        expect(tx.isSigned, isFalse);
+        expect(signer.verify(), isFalse);
+        expect(tx.toBroadcast(), isEmpty);
+      });
+
+      test('${v.chain} rejects leftover messages before signing (transfer: $withTransfer)', () {
+        final tx = transaction()..messages = [v.hashes.first];
+        final signer = KasTxSigner(owner, tx, transfer: withTransfer ? transfer() : null);
+        expect(signer.checkTxData(), isFalse);
+        expect(signer.sign, throwsStateError);
+        expect(tx.messages, [v.hashes.first]);
+        expect(tx.inputs.map((input) => input.signatureScript), v.hashes);
+      });
+
       test('${v.chain} rejects an ALPH wallet with the same public key (transfer: $withTransfer)', () {
         final key = [...List.filled(31, 0), v.chain == KAS_PREFIX ? 1 : 2];
         final kas = KasCoin.fromPrivateKey(key, WalletSetting(bip44Path: '', prefix: v.chain));
@@ -90,6 +183,7 @@ void main() {
         final before = tx.toJson();
         final context = withTransfer ? transfer() : null;
         final wrongSigner = KasTxSigner(alph, tx, transfer: context);
+        expect(wrongSigner.checkTxData(), isFalse);
         expect(wrongSigner.sign, throwsArgumentError);
         expect(tx.toJson(), before);
         expect(tx.messages, isEmpty);
@@ -97,7 +191,9 @@ void main() {
         expect(tx.toBroadcast(), isEmpty);
 
         final signer = KasTxSigner(kas, tx, transfer: context);
+        expect(signer.checkTxData(), isTrue);
         signer.sign();
+        expect(signer.checkTxData(), isTrue);
         expect(signer.verify(), isTrue);
         expect(wrongSigner.verify(), isFalse);
         expect(tx.toBroadcast(), isNotEmpty);

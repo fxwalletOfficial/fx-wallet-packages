@@ -6,12 +6,6 @@ class SolTxSigner extends TxSigner {
   final SolTxData txData;
   SolTxSigner(WalletType wallet, this.txData) : super(wallet: wallet);
 
-  Pubkey get _signerKey {
-    final bytes = wallet.publicKey;
-    if (bytes.length != nacl.pubkeyLength) throw const FormatException('Invalid Solana public key length');
-    return Pubkey.fromUint8List(bytes);
-  }
-
   // Use temporary V2 transactions to validate signatures without changing the legacy payload.
   SolanaTransaction _parse(String message) => SolanaTransaction(message: Message.fromList(message.toUint8List()));
 
@@ -22,10 +16,8 @@ class SolTxSigner extends TxSigner {
     return signature.toUint8List();
   }
 
-  @override
-  SolTxData sign() {
-    final key = _signerKey;
-    final request = txData._signingRequest;
+  (Pubkey, SolanaTransaction, SolanaTransaction?) _checkedTransactions(_SolSigningRequest request) {
+    final key = solSignerKey(wallet);
     final init = request.initTokenAddress;
     final tx = _parse(request.transaction);
     final initTx = init == null ? null : _parse(init);
@@ -34,7 +26,29 @@ class SolTxSigner extends TxSigner {
     }
     tx.signerIndex(key);
     initTx?.signerIndex(key);
+    // Both messages must be serializable before requesting either signature.
+    tx.checkedMessage();
+    initTx?.checkedMessage();
+    return (key, tx, initTx);
+  }
 
+  @override
+  bool checkTxData() {
+    try {
+      _checkedTransactions(txData._signingRequest);
+      return true;
+    } on Exception {
+      return false;
+    } on ArgumentError {
+      return false;
+    }
+  }
+
+  @override
+  SolTxData sign() {
+    final request = txData._signingRequest;
+    final (key, tx, initTx) = _checkedTransactions(request);
+    final init = request.initTokenAddress;
     final signature = wallet.sign(request.transaction);
     tx.addSignature(key, _signatureBytes(signature));
     final initSignature = init == null ? null : wallet.sign(init);
@@ -52,7 +66,7 @@ class SolTxSigner extends TxSigner {
   bool verify() {
     if (!txData._matchesSignedTransaction) return false;
     try {
-      final key = _signerKey;
+      final key = solSignerKey(wallet);
       _parse(txData.transaction).addSignature(key, _signatureBytes(txData.signature));
       final init = txData.initTokenAddress;
       if (init == null) return txData.initTokenAddressSignature == null;

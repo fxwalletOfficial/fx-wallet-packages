@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:convert/convert.dart';
+import 'package:crypto_wallet_util/src/transaction/alph/transfer.dart' show AlphTransfer;
 import 'package:crypto_wallet_util/src/utils/blake2b.dart';
 import 'package:crypto_wallet_util/src/type/tx_data_type.dart';
 import 'package:crypto_wallet_util/src/type/tx_signer_type.dart';
@@ -49,9 +50,11 @@ class AlphTxData extends TxData {
     isSigned = true;
   }
 
+  bool get _matchesSignature => isSigned && _signed == (txId, signature);
+
   /// Recheck mutable fields before verification or serialization.
   bool get matchesSignedTransaction {
-    if (!isSigned || _signed != (txId, signature)) return false;
+    if (!_matchesSignature) return false;
     try {
       checkedBytes();
       return true;
