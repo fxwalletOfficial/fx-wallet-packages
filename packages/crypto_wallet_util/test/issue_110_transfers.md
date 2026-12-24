@@ -21,7 +21,10 @@ App 从确认时冻结的 `paymentInfo`、钱包身份、币种精度、Token �
 - 三条链首次刷新余额后复核当前输入。KAS、KLS 等额预填仍按全额处理，建单后确认和签名沿用请求的扣费方式。
 - ALPH 主币输入页直接展示最新余额。仅点击「全部」进入全额模式，沿用一次建单。`checkMaxTransfer` 要求单个纯主币收款输出，到账金额加手续费不得超过点击时的余额。签名前再次按确认页的精确到账金额核对交易原文。现有响应不能证明节点已选中全部可用输入。
 - ALPH 入站扫码在展示前调用 `checkSourceAndFee`，核对签名账户、有效来源组、非空输入输出和正手续费。出站普通与全额转账还要求手续费和确认值完全一致。
-- SDK 的兼容调用 `KasTxSigner(wallet, tx)` 没有前序输出和确认内容，只能处理给定摘要。正常 App 热签要求传入 `transfer`，扫码发出前同样调用 `check`。ALPH 单独调用 `AlphTxSigner` 只能绑定原文和 ID，收款意图由上层传给 `checkTransfer`。
+- 出站付款推荐使用 `forTransfer`。从本地确认快照取得发送人、收款人、实际到账金额和手续费，金额与手续费均使用最小单位。不要从待校验的交易原文反推确认值。使用同一个签名器，先调用 `checkTxData()`，通过后调用 `sign()`，再用 `verify()` 核验签名。
+  - ALPH 使用 `AlphTxSigner.forTransfer(wallet, tx, transfer: transfer)`。用本地 `networkId` 和确认值构造 `AlphTransfer`。Token 或 NFT 转账还需传入 `tokenId`。主币全额转账时，`amount` 填确认的实际到账金额，`maximumDebit` 填含手续费的扣款上限。
+  - KAS 和 KLS 共用 `KasTxSigner.forTransfer(wallet, tx, transfer: transfer)`。构造 `KasTransfer` 时，`chain` 分别使用 `kaspa` 和 `karlsen`，`inputs` 传入本次建单的顶层前序输出列表，供 SDK 逐输入重算摘要。
+- 旧入口保留兼容性。`AlphTxSigner(wallet, tx)` 会校验原文与交易 ID 的一致性及签名，无法比对已确认的收款人和金额。`KasTxSigner(wallet, tx)` 省略 `transfer` 时只校验给定摘要和签名，显式传入 `transfer` 时与 `forTransfer` 使用相同的校验。KAS 和 KLS 扫码发出前仍需用 `transfer.check(tx)` 核对交易。
 - 缺少 `rawTransaction`、`txId` 或 KAS/KLS 原始输入的 `txId`、`vOut`、`address`、`amount` 时拒绝付款。现有 V1 建单已有这些字段。前序输出真实金额、归属、是否已花费和最终上链状态仍需节点或独立索引数据核实。遇到缺字段的部署应先确认服务版本与响应样本，不能降级为只签摘要。
 
 ## 可复核样本
