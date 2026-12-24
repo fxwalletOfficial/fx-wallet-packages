@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:convert/convert.dart';
 import 'package:crypto_wallet_util/src/utils/digest.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 import '../move_reader.dart';
 
 final _domain = hex.encode(getSHA3Digest(utf8.encode('APTOS::RawTransaction')));

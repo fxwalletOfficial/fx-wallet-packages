@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:convert/convert.dart';
 import 'package:crypto_wallet_util/src/wallets/algo.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 
 AccountTransfer decodeAlgoTransfer(String transaction, String message, AccountTransferNetwork network) {
   // algosdk bytesToSign() prefixes the canonical MessagePack bytes with "TX".

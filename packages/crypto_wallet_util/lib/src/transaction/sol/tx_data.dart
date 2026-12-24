@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:crypto_wallet_util/src/transaction/sol/signer_key.dart';
 import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/nacl.dart' as nacl;
 import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/pubkey.dart';
 import 'package:crypto_wallet_util/src/transaction/sol/v2/messages/message.dart';

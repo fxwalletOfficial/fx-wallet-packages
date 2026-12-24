@@ -4,7 +4,7 @@ import 'package:convert/convert.dart';
 import 'package:crypto/crypto.dart';
 import 'package:crypto_wallet_util/src/utils/hex.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 import 'near_lib.dart';
 
 void _check(bool valid) {

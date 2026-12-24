@@ -9,7 +9,7 @@ import 'package:crypto_wallet_util/src/utils/base32.dart';
 import 'package:crypto_wallet_util/src/utils/blake2b.dart';
 import 'package:crypto_wallet_util/src/utils/hex.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 import 'fil_lib.dart';
 
 void _check(bool valid) {

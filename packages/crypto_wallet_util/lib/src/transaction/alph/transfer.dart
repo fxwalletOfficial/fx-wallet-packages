@@ -4,6 +4,40 @@ import 'package:bs58check/bs58check.dart' show base58;
 import 'package:convert/convert.dart';
 import 'package:crypto_wallet_util/src/utils/blake2b.dart';
 
+/// Confirmed payment values in raw units, supplied independently of the unsigned transaction.
+/// For a native sweep [amount] is the exact confirmed receipt and [maximumDebit] is the spending limit.
+class AlphTransfer {
+  final int networkId;
+  final String sender;
+  final String recipient;
+  final BigInt amount;
+  final BigInt fee;
+  final String? tokenId;
+  final BigInt? maximumDebit;
+
+  const AlphTransfer({
+    required this.networkId,
+    required this.sender,
+    required this.recipient,
+    required this.amount,
+    required this.fee,
+    this.tokenId,
+    this.maximumDebit,
+  });
+
+  void check(Uint8List bytes, {required Uint8List publicKey}) {
+    final tx = AlphDecodedTx.decode(bytes, expectedNetworkId: networkId, expectedPublicKey: publicKey);
+    final limit = maximumDebit;
+    if (limit == null) {
+      tx.checkTransfer(sender: sender, recipient: recipient, amount: amount, expectedFee: fee, tokenId: tokenId);
+      return;
+    }
+    if (tokenId != null) throw const FormatException('ALPH sweeps require the native asset');
+    final output = tx.checkMaxTransfer(sender: sender, recipient: recipient, maximumDebit: limit, expectedFee: fee);
+    if (output.attoAlphAmount != amount) throw const FormatException('ALPH sweep amount mismatch');
+  }
+}
+
 /// Native and token transfers built without a stateful script. All amounts are raw units.
 class AlphDecodedTx {
   final int networkId;

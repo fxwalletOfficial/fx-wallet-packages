@@ -9,7 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:crypto_wallet_util/src/utils/hex.dart' show decodeBigInt;
 import 'package:crypto_wallet_util/src/wallets/icp.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 
 // The existing Ledger transfer endpoint encodes exactly one Candid TransferArgs record.
 // Type table: blob, Tokens, opt blob, TimeStamp, opt TimeStamp, TransferArgs.

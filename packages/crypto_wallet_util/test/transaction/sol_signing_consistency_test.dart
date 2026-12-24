@@ -5,8 +5,9 @@ import 'package:bs58check/bs58check.dart' show base58;
 import 'package:convert/convert.dart';
 import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/shortvec.dart' as shortvec;
 import 'package:crypto_wallet_util/src/transaction/sol/v2/messages/message_address_table_lookup.dart';
+import 'package:crypto_wallet_util/src/transaction/sol/v2/transactions/constants.dart' show packetDataSize;
 import 'package:crypto_wallet_util/transaction.dart';
-import 'package:crypto_wallet_util/wallets.dart' show SolCoin;
+import 'package:crypto_wallet_util/wallets.dart' show AlgoCoin, SolCoin;
 import 'package:test/test.dart';
 
 SolCoin _account(int value) => SolCoin.fromPrivateKey(Uint8List.fromList(List.filled(32, value)));
@@ -51,6 +52,22 @@ void main() {
         );
       }
 
+      test('rejects a non-SOL wallet with the same key without mutating signature slots', () {
+        final algo = AlgoCoin.fromPrivateKey(payer.privateKey);
+        expect(algo.publicKey, payer.publicKey);
+        final tx = build();
+        final data = SolTxDataV2(tx);
+        final wrong = SolTxSignerV2(algo, data);
+        final original = tx.serialize().asUint8List();
+        expect(wrong.checkTxData(), isFalse);
+        expect(wrong.sign, throwsArgumentError);
+        expect(tx.serialize().asUint8List(), original);
+        expect(data.isSigned, isFalse);
+        final signer = SolTxSignerV2(payer, data)..sign();
+        expect(signer.verify(), isTrue);
+        expect(wrong.verify(), isFalse);
+      });
+
       test('keeps payer first when another writable signer sorts before it', () {
         final message = build(writable: true).message;
         expect(message.accountKeys.take(2), [_key(payer), _key(other)]);
@@ -63,7 +80,9 @@ void main() {
           final tx = build(recentBlockhash: '1' * length);
           final data = SolTxDataV2(tx);
           expect(tx.serialize, throwsFormatException);
-          expect(SolTxSignerV2(payer, data).sign, throwsFormatException);
+          final signer = SolTxSignerV2(payer, data);
+          expect(signer.checkTxData(), isFalse);
+          expect(signer.sign, throwsFormatException);
           expect(data.isSigned, isFalse);
           expect(data.signature, isEmpty);
           expect(tx.signatures, [Uint8List(64), Uint8List(64)]);
@@ -86,7 +105,10 @@ void main() {
         final paid = hex.decode(payer.sign(message));
         tx.addSignature(_key(payer), Uint8List.fromList(paid));
         final restored = SolanaTransaction.deserialize(tx.serialize().asUint8List());
-        final signer = SolTxSignerV2(other, SolTxDataV2(restored))..sign();
+        final signer = SolTxSignerV2(other, SolTxDataV2(restored));
+        expect(signer.checkTxData(), isTrue);
+        expect(restored.signatures, [paid, Uint8List(64)]);
+        signer.sign();
         expect(restored.signatures.first, paid);
         expect(restored.signatures[1], hex.decode(other.sign(message)));
         expect(signer.verify(), isTrue);
@@ -126,7 +148,9 @@ void main() {
         final tx = build();
         final data = SolTxDataV2(tx);
         final before = tx.serialize().asUint8List();
-        expect(SolTxSignerV2(_account(3), data).sign, throwsA(isA<Exception>()));
+        final signer = SolTxSignerV2(_account(3), data);
+        expect(signer.checkTxData(), isFalse);
+        expect(signer.sign, throwsA(isA<Exception>()));
         expect(data.isSigned, isFalse);
         expect(data.signature, isEmpty);
         expect(tx.serialize().asUint8List(), before);
@@ -136,7 +160,9 @@ void main() {
         final tx = build();
         tx.signatures[1][0] = 1;
         final data = SolTxDataV2(tx);
-        expect(SolTxSignerV2(payer, data).sign, throwsFormatException);
+        final signer = SolTxSignerV2(payer, data);
+        expect(signer.checkTxData(), isFalse);
+        expect(signer.sign, throwsFormatException);
         expect(data.isSigned, isFalse);
         expect(tx.signatures.first, Uint8List(64));
       });
@@ -273,10 +299,29 @@ void main() {
       1, 2, 2, 0, 1, 0,
     ]);
 
+    test('rejects a non-SOL wallet with the same key before signing either message', () {
+      final algo = AlgoCoin.fromPrivateKey(payer.privateKey);
+      expect(algo.publicKey, payer.publicKey);
+      final data = build(valid, legacy);
+      final wrong = SolTxSigner(algo, data);
+      expect(wrong.checkTxData(), isFalse);
+      expect(wrong.sign, throwsArgumentError);
+      expect(data.isSigned, isFalse);
+      expect(data.signature, isEmpty);
+      expect(data.initTokenAddressSignature, isNull);
+      final signer = SolTxSigner(payer, data)..sign();
+      expect(signer.verify(), isTrue);
+      expect(wrong.verify(), isFalse);
+    });
+
     test('allows the same wallet to be a v0 payer and a legacy co-signer', () {
       final joint = withOtherPayer(coSigner: true);
       final data = build(valid, joint);
-      final signer = SolTxSigner(payer, data)..sign();
+      final wallet = _SigningWallet(payer, payer.sign);
+      final signer = SolTxSigner(wallet, data);
+      expect(signer.checkTxData(), isTrue);
+      expect(wallet.calls, 0);
+      signer.sign();
       expect(data.signature, payer.sign(valid));
       expect(data.initTokenAddressSignature, payer.sign(joint));
       expect(signer.verify(), isTrue);
@@ -291,7 +336,9 @@ void main() {
         build(valid, different),
       ]) {
         final wallet = _SigningWallet(payer, payer.sign);
-        expect(SolTxSigner(wallet, data).sign, throwsFormatException);
+        final signer = SolTxSigner(wallet, data);
+        expect(signer.checkTxData(), isFalse);
+        expect(signer.sign, throwsFormatException);
         expect(wallet.calls, 0);
         expect(data.isSigned, isFalse);
         expect(data.toBroadcast(), isEmpty);
@@ -426,11 +473,34 @@ void main() {
       final field = init ? 'initTokenAddress' : 'transaction';
       SolTxData invalid() => init ? build(valid, emptyLookup) : build(emptyLookup);
 
+      for (final v0 in [false, true]) {
+        test('rejects an oversized ${v0 ? 'v0' : 'legacy'} $field before either signing call', () {
+          // Replace the empty data length with a payload that leaves no room for instruction metadata.
+          final oversized = hex.encode([
+            ...message.sublist(v0 ? 0 : 1, message.length - 1),
+            ...shortvec.encodeLength(packetDataSize), ...Uint8List(packetDataSize),
+            if (v0) 0, // No address table lookups.
+          ]);
+          final data = init ? build(valid, oversized) : build(oversized, legacy);
+          final wallet = _SigningWallet(payer, payer.sign);
+          final signer = SolTxSigner(wallet, data);
+          expect(signer.checkTxData(), isFalse);
+          expect(signer.sign, throwsRangeError);
+          expect(wallet.calls, 0);
+          expect(data.isSigned, isFalse);
+          expect(data.signature, isEmpty);
+          expect(data.initTokenAddressSignature, isNull);
+          expect(data.toBroadcast(), isEmpty);
+        });
+      }
+
       test('checks the signer position in $field before either signing call', () {
         final unsigned = withOtherPayer(coSigner: false);
         final data = init ? build(valid, unsigned) : build(unsigned, legacy);
         final wallet = _SigningWallet(payer, payer.sign);
-        expect(SolTxSigner(wallet, data).sign, throwsFormatException);
+        final signer = SolTxSigner(wallet, data);
+        expect(signer.checkTxData(), isFalse);
+        expect(signer.sign, throwsFormatException);
         expect(wallet.calls, 0);
         data.signature = payer.sign(data.transaction);
         data.initTokenAddressSignature = payer.sign(data.initTokenAddress!);
@@ -468,7 +538,9 @@ void main() {
 
       test('rejects an empty v0 lookup in $field before writing either signature', () {
         final data = invalid();
-        expect(SolTxSigner(payer, data).sign, throwsFormatException);
+        final signer = SolTxSigner(payer, data);
+        expect(signer.checkTxData(), isFalse);
+        expect(signer.sign, throwsFormatException);
         expect(data.isSigned, isFalse);
         expect(data.signature, isEmpty);
         expect(data.initTokenAddressSignature, isNull);

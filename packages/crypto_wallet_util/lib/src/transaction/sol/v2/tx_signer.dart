@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:convert/convert.dart';
-import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/nacl.dart' as nacl;
+import 'package:crypto_wallet_util/src/transaction/sol/signer_key.dart';
 import 'package:crypto_wallet_util/src/transaction/sol/v2/crypto/pubkey.dart';
 import 'package:crypto_wallet_util/src/transaction/sol/v2/tx_data.dart';
 import 'package:crypto_wallet_util/src/type/tx_signer_type.dart';
@@ -14,20 +14,31 @@ class SolTxSignerV2 extends TxSigner {
   final SolTxDataV2 txData;
   SolTxSignerV2(WalletType wallet, this.txData) : super(wallet: wallet);
 
-  Pubkey get _signerKey {
-    final bytes = wallet.publicKey;
-    if (bytes.length != nacl.pubkeyLength) throw const FormatException('Invalid Solana public key length');
-    return Pubkey.fromUint8List(bytes);
+  ({Pubkey key, int index, Uint8List bytes}) _checkedMessage() {
+    final tx = txData.solanaTransaction;
+    final key = solSignerKey(wallet);
+    final index = tx.signerIndex(key);
+    return (key: key, index: index, bytes: tx.checkedMessage());
+  }
+
+  @override
+  bool checkTxData() {
+    try {
+      _checkedMessage();
+      return true;
+    } on Exception {
+      return false;
+    } on ArgumentError {
+      return false;
+    }
   }
 
   @override
   void sign() {
-    final tx = txData.solanaTransaction;
-    final key = _signerKey;
-    tx.signerIndex(key);
-    final message = hex.encode(tx.checkedMessage());
+    final checked = _checkedMessage();
+    final message = hex.encode(checked.bytes);
     final signature = Uint8List.fromList(hexToBytes(wallet.sign(message)));
-    tx.addSignature(key, signature);
+    txData.solanaTransaction.addSignature(checked.key, signature);
     txData.message = message;
     txData.signature = hex.encode(signature);
     txData.isSigned = true;
@@ -37,11 +48,9 @@ class SolTxSignerV2 extends TxSigner {
   bool verify() {
     if (!txData.isSigned) return false;
     try {
-      final tx = txData.solanaTransaction;
-      final index = tx.signerIndex(_signerKey);
-      final bytes = tx.checkedMessage();
-      final slot = tx.signatures[index];
-      return slot.any((byte) => byte != 0) && hex.encode(slot) == txData.signature && hex.encode(bytes) == txData.message;
+      final checked = _checkedMessage();
+      final slot = txData.solanaTransaction.signatures[checked.index];
+      return slot.any((byte) => byte != 0) && hex.encode(slot) == txData.signature && hex.encode(checked.bytes) == txData.message;
     } on Exception {
       return false;
     } on ArgumentError {

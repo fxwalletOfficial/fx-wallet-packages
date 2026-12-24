@@ -5,7 +5,7 @@ import 'package:crypto_wallet_util/src/utils/compact_signature.dart';
 import 'package:crypto_wallet_util/src/utils/ed25519.dart';
 import 'package:crypto_wallet_util/src/wallets/icp.dart';
 
-import '../ed25519_transfer.dart';
+import '../account_transfer.dart';
 import 'transfer.dart';
 
 class IcpTxData extends AccountTransferData {
