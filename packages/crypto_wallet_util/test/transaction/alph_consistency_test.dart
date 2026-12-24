@@ -108,6 +108,28 @@ void main() {
     expect(tx.toBroadcast(), isNotEmpty);
   });
 
+  test('ALPH decodes the actual token output and requires exactly 0.001 ALPH in dust', () {
+    final header = payment.checkedBytes().take(85);
+    final dust = BigInt.from(10).pow(15);
+    for (final delta in [-1, 0, 1]) {
+      final attached = dust + BigInt.from(delta);
+      final bytes = ByteData(8)..setUint64(0, attached.toInt());
+      final tx = AlphDecodedTx.decode(Uint8List.fromList([
+        ...header, 0xc3, ...bytes.buffer.asUint8List(1), // Compact U256 with seven payload bytes.
+        ...base58.decode(recipient), ...List.filled(8, 0), 1, ...List.filled(32, 0xaa), 7, 0,
+      ]));
+      expect(tx.outputs.single.attoAlphAmount, attached);
+      AlphDecodedOutput check() => tx.checkTransfer(
+        sender: sender, recipient: recipient, amount: BigInt.from(7), expectedFee: BigInt.from(3000000000000000), tokenId: 'aa' * 32,
+      );
+      if (delta == 0) {
+        expect(check().attoAlphAmount, dust);
+      } else {
+        expect(check, throwsFormatException);
+      }
+    }
+  });
+
   test('ALPH cannot commit an unverified signature through the public model', () {
     final tx = AlphTxData(unsignedTx: payment.unsignedTx, txId: payment.txId);
     final before = tx.toJson();

@@ -114,6 +114,9 @@ class AlphDecodedTx {
     return output;
   }
 
+  // The supported single-token or NFT transfer attaches exactly 0.001 ALPH to the recipient.
+  static final _tokenDustAttoAlph = BigInt.from(1_000_000_000_000_000);
+
   /// Only the sender may receive change. For self-transfers the first output is the destination.
   AlphDecodedOutput checkTransfer({
     required String sender,
@@ -130,9 +133,8 @@ class AlphDecodedTx {
     if (tokenId == null) {
       if (target.tokens.isNotEmpty || target.attoAlphAmount != amount) throw const FormatException('ALPH amount mismatch');
     } else {
-      // /transactions/build supplies one dust output (0.001 ALPH) for a single token or NFT.
       if (target.tokens.length != 1 || target.tokens.single.tokenId != tokenId.toLowerCase() ||
-          target.tokens.single.amount != amount || target.attoAlphAmount != BigInt.from(1000000000000000)) {
+          target.tokens.single.amount != amount || target.attoAlphAmount != _tokenDustAttoAlph) {
         throw const FormatException('ALPH token transfer mismatch');
       }
     }

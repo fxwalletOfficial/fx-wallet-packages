@@ -40,6 +40,33 @@ void main() {
       expect(IcpTxData.fromJson(tx.toJson()).isSigned, isFalse);
     });
 
+    test('ICP ${type.name} accepts reordered Candid types and binds the original bytes', () {
+      // TransferArgs first, with forward references. The two request messages were computed independently.
+      const schema = '4449444c066c06fbca0105c6fcb60204ba89e5c20478a2de94eb060382f3f3910c01d8a38ca80d04'
+          '6e026c01d6f68e8001786e056c01e0a9b302786d7b0100';
+      final tx = data(type.name);
+      final original = tx.transaction;
+      final start = original.indexOf('4449444c');
+      final reordered = original.replaceRange(start, start + schema.length, schema);
+      tx.transaction = reordered;
+      final signer = IcpTxSigner(owner, tx);
+      expect(signer.checkTxData(), isFalse, reason: 'The old request ID no longer matches');
+      tx.to_sign = stoic
+          ? '0a69632d726571756573742a7ceb422c045b6e605bb74a55657ee199d0d9b5faece0b54331f836641108a0'
+          : 'cabe3912ca47e7e0f80202f3448b20d1dda60e09a0f9b4b778e7cf9b91761ff3';
+      expect(tx.transfer.sender, owner.address);
+      expect(tx.transfer.recipient, vector['recipient']);
+      expect(tx.transfer.amount, BigInt.from(100000001));
+      expect(tx.transfer.fee, BigInt.from(10000));
+      expect(signer.checkTxData(), isTrue);
+      signer.sign();
+      expect(signer.verify(), isTrue);
+      expect(tx.toBroadcast()['transaction'], reordered);
+      tx.transaction = original;
+      expect(signer.verify(), isFalse);
+      expect(tx.toBroadcast, throwsStateError);
+    });
+
     test('ICP ${type.name} rejects another sender or wallet type before signing', () {
       for (final wrong in [wallet(type, 8), wallet(other)]) {
         final tx = data(type.name);
@@ -104,6 +131,27 @@ void main() {
     expect(signer.checkTxData(), isFalse);
     expect(signer.sign, throwsArgumentError);
     expect(tx.isSigned, isFalse);
+  });
+
+  test('ICP rejects invalid Candid types and trailing values even with matching Plug messages', () {
+    // Each digest covers the modified arg bytes, so a message mismatch cannot hide an invalid schema.
+    for (final (from, to, message) in [
+      ('6d7b', '6d7a', '00e3f01793eae3b42ff0bcd1cf081078f1b2995006ba0cff9c8f4cff46b5cc59'), // vec nat16
+      ('fbca0100', 'fbca0105', '1bd6fc07c98f71937aa8b4a47f0febbcb07edd50c4942929b10cb202ea2183f1'), // recursive to
+      ('c6fcb60201', 'c6fcb60203', 'fa39a2e3c49cf9132070cef4798f2d33d4b289653c2ec39e23b27b9475521e0d'), // fee as timestamp
+      ('6e006c', '6e016c', 'ea4f846c57d057060426abfdcce03cc1c32f081974773704795071a031e7f965'), // opt Tokens
+      ('6e036c', '6e006c', '6d008d3f2344d18be210df0fbee6d8b53ebf38b53342b8158799d8a4d21e5f73'), // wrong time type
+      ('d8a38ca80d01', '82f3f3910c01', '31cbfac65dcbeb9162f50861dc98deae52faee23bd6c423ba669a1965afe2022'), // duplicate field
+      // Swap the complete to and fee declarations. All field IDs remain unique, but fee now precedes to.
+      ('fbca0100c6fcb60201', 'c6fcb60201fbca0100', '1c18aba7ee710366a57c49d7a2554506910e12f6def2188fba80a9fb610ddf8f'),
+      ('060282f3', '060682f3', '9c2f86e67d7951e565ca406fd27b5d93ceeb7f12eaf0556fb7e6deda7918a5a6'), // missing type
+      ('01e1f50500000000', '01e1f5050000000000', '54d76b2eb0240010dfd893c520090fafe421bc67a2571d4c8bb00b61eb933fff'),
+    ]) {
+      final tx = data('plug')..to_sign = message;
+      tx.transaction = tx.transaction.replaceFirst(from, to);
+      if (to.length > from.length) tx.transaction = tx.transaction.replaceFirst('587a4449444c', '587b4449444c');
+      expect(() => tx.transfer, throwsFormatException, reason: to);
+    }
   });
 
   test('ICP rejects unsupported Ledger calls even with matching request IDs', () {
