@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Wallet selection, private key imports and address validation now recognize mixed-case Kaspa and Karlsen names. Historical mnemonic recovery still uses the original spelling.
+- Wallet imports now isolate built-in defaults, including nested network parameters. Explicit settings remain live references.
 - SOL now checks the blockhash of each message and exports signatures only while the signed request is unchanged. Use `SolTxSigner.sign()` from `package:crypto_wallet_util/transaction.dart` instead of setting signature fields manually. Encoded keys must decode to 32 bytes. Instruction bytes must be in 0–255, with strings accepted only as decimal integers.
 - For SC, build with `ScTxData.fromUnsigned` or sign the result of `await restored.rebuild(builder)` after restoring unsigned JSON. SCP rechecks restored digests against the transaction. Both reject unsigned or modified exports with an empty map. `ScpTxData.toBroadcast()` returns an independent copy on each successful call.
 - **Migration for APT, ALGO, SUI, NEAR, FIL and ICP**. `toBroadcast()` throws `StateError` for unsigned or modified transactions. Check `signer.checkTxData()` before signing and `signer.verify()` before export. If the transaction changes, confirm and sign it again. Restoring JSON alone does not restore the verified signature state. See [APT, ALGO and SUI](test/issue_110_account_transfers.md) and [NEAR and FIL](test/issue_110_near_fil.md).

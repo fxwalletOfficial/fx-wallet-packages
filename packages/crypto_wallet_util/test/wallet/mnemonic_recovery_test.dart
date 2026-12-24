@@ -86,9 +86,36 @@ void main() {
       }
       expect((await getMnemonicWallet(full, mnemonic)).address, canonical);
       expect((await getMnemonicWallet(short.toUpperCase(), mnemonic, standard: true)).address, canonical);
+      final upper = full.toUpperCase();
+      expect((await getMnemonicWallet(upper, mnemonic, standard: true)).address, canonical);
+      await expectLater(getMnemonicWallet(upper, mnemonic), throwsArgumentError);
+      final saved = getChainConfig(short).mainnet;
+      expect(saved.bip44Path, BTC_PATH);
+      expect(saved.prefix, isEmpty);
+      expect((await getMnemonicWallet(short, mnemonic, walletSetting: saved, standard: true)).address, previous);
+      await expectLater(restoreLegacyMnemonicWallet(short, mnemonic, expectedAddress: canonical), throwsStateError);
+      // These long spellings were never valid in the old importer. Do not replay them on the short-name BTC path.
+      await expectLater(restoreLegacyMnemonicWallet(upper, mnemonic, expectedAddress: previous), throwsException);
+      await expectLater(restoreLegacyMnemonicWallet(upper, mnemonic, expectedAddress: canonical), throwsException);
     }
-    for (final name in ['XBT', 'btcb2', 'BTCB2']) {
-      expect((await getMnemonicWallet(name, mnemonic)).address, '1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA');
+    for (final name in ['XBT', 'xBt', 'btcb2', 'BTCB2']) {
+      const address = '1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA';
+      expect((await getMnemonicWallet(name, mnemonic)).address, address);
+      expect(await restoreLegacyMnemonicWallet(name, mnemonic, expectedAddress: address), isA<Btcb2Coin>());
+    }
+  });
+
+  test('registered tickers round-trip without merging distinct chains or guessing unsupported names', () {
+    expect(supportCrypto(), Wallet.values.map((wallet) => wallet.name));
+    for (final wallet in Wallet.values) {
+      expect(getWallet(wallet.name), wallet);
+      expect(getWallet(wallet.name.toLowerCase()), wallet);
+    }
+    expect(getWallet('ScP'), Wallet.SCP);
+    expect(getWallet('Sc'), Wallet.SC);
+    for (final name in [' kas', 'xbt ', 'karlsen2', 'unknown']) {
+      expect(getWallet(name), Wallet.NONE);
+      expect(getChainConfig(name).name, 'default');
     }
   });
 

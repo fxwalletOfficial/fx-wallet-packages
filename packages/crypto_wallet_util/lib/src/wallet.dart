@@ -1,4 +1,6 @@
 import 'package:blockchain_utils/blockchain_utils.dart' show Bip39Mnemonic, Bip39MnemonicValidator;
+import 'package:crypto_wallet_util/src/config/chain/chain_configs.dart' show createWalletConfig;
+import 'package:crypto_wallet_util/src/config/chain/chain_name.dart';
 import 'package:crypto_wallet_util/src/config/config.dart';
 import 'package:crypto_wallet_util/src/type/type.dart';
 import 'package:crypto_wallet_util/src/utils/bip39/bip39.dart';
@@ -51,17 +53,13 @@ Future<WalletType> getMnemonicWallet(
   WalletSetting? walletSetting,
   bool standard = false,
 }) async {
-  final name = switch (coin.toLowerCase()) {
-    'kas' => 'kaspa',
-    'kls' => 'karlsen',
-    final name => name,
-  };
-  final wallet = getWallet(name);
+  final name = canonicalChainName(coin);
+  final wallet = _walletForName(name);
   final normalized = unicode.nfkd(mnemonic);
   // SOL's old fallback was invalid. Default DOT uses sr25519 and never consults the BIP44 path.
   if (!standard && walletSetting == null && coin != name && wallet != Wallet.SOL && wallet != Wallet.DOT) {
-    final old = getChainConfig(coin).mainnet;
-    final setting = getChainConfig(name).mainnet;
+    final old = createWalletConfig(coin).mainnet;
+    final setting = createWalletConfig(name).mainnet;
     if (old.bip44Path != setting.bip44Path || old.prefix != setting.prefix) {
       throw ArgumentError('Ambiguous historical chain name. Choose standard import or verify the original account.');
     }
@@ -77,7 +75,7 @@ Future<WalletType> getMnemonicWallet(
       throw const FormatException('Invalid mnemonic');
     }
   }
-  return _deriveMnemonicWallet(name, normalized, walletSetting);
+  return _deriveMnemonicWallet(wallet, name, normalized, walletSetting);
 }
 
 /// Replay the original spelling, bytes and optional saved derivation settings.
@@ -89,17 +87,17 @@ Future<WalletType> restoreLegacyMnemonicWallet(
   WalletSetting? walletSetting,
 }) async {
   if (expectedAddress.isEmpty) throw ArgumentError('Missing original address');
-  if (getWallet(coin) == Wallet.CKB) {
-    return CkbCoin.restoreMnemonic(mnemonic, walletSetting ?? getChainConfig(coin).mainnet, expectedAddress);
+  final type = _walletForName(historicalChainName(coin));
+  if (type == Wallet.CKB) {
+    return CkbCoin.restoreMnemonic(mnemonic, walletSetting ?? createWalletConfig(coin).mainnet, expectedAddress);
   }
-  final wallet = await _deriveMnemonicWallet(coin, mnemonic, walletSetting);
+  final wallet = await _deriveMnemonicWallet(type, coin, mnemonic, walletSetting);
   if (wallet.address != expectedAddress) throw StateError('Restored account does not match the original address');
   return wallet;
 }
 
-Future<WalletType> _deriveMnemonicWallet(String coin, String mnemonic, WalletSetting? walletSetting) {
-  final wallet = getWallet(coin);
-  final setting = walletSetting ?? getChainConfig(coin).mainnet;
+Future<WalletType> _deriveMnemonicWallet(Wallet wallet, String coin, String mnemonic, WalletSetting? walletSetting) {
+  final setting = walletSetting ?? createWalletConfig(coin).mainnet;
   switch (wallet) {
     case Wallet.NONE:
       throw Exception('Unsupported chain');
@@ -166,7 +164,7 @@ WalletType getPrivateKeyWallet(
   WalletSetting? walletSetting,
 }) {
   final wallet = getWallet(coin);
-  // Keep explicit settings by reference. A private key import must not mutate the shared chain defaults.
+  // Historically these imports use built-ins even if the public registry contains a custom entry with the same name.
   final setting = walletSetting ??
       switch (wallet) {
         Wallet.BTC => BTCChain().mainnet,
@@ -178,7 +176,7 @@ WalletType getPrivateKeyWallet(
         Wallet.SOL when coin == 'sol' => SOLChain().mainnet,
         Wallet.TRX when coin == 'trx' => TRXChain().mainnet,
         Wallet.XRP when coin == 'xrp' => XRPChain().mainnet,
-        _ => getChainConfig(coin).mainnet,
+        _ => createWalletConfig(coin).mainnet,
       };
   switch (wallet) {
     case Wallet.NONE:
@@ -240,19 +238,13 @@ WalletType getPrivateKeyWallet(
   }
 }
 
-Wallet getWallet(coin) {
-  if (coin == 'kaspa') return Wallet.KAS;
-  if (coin == 'karlsen') return Wallet.KLS;
-  if (coin == 'scp') return Wallet.SCP;
-  if (BTCB2Chain.matchesName(coin)) return Wallet.BTCB2;
-  return Wallet.values.firstWhere(
-    (element) => (element.toString().split(".").last) == coin.toUpperCase(),
-    orElse: () => Wallet.NONE,
-  );
+Wallet getWallet(coin) => _walletForName(canonicalChainName(coin));
+
+Wallet _walletForName(String name) {
+  if (name == KAS_CHAIN_NAME) return Wallet.KAS;
+  if (name == KLS_CHAIN_NAME) return Wallet.KLS;
+  final ticker = name.toUpperCase();
+  return Wallet.values.firstWhere((wallet) => wallet.name == ticker, orElse: () => Wallet.NONE);
 }
 
-List<String> supportCrypto() {
-  const values = Wallet.values;
-  final wallets = values.map((element) => element.toString().split(".").last);
-  return wallets.toList();
-}
+List<String> supportCrypto() => Wallet.values.map((wallet) => wallet.name).toList();
