@@ -36,42 +36,49 @@ class PsbtTxSigner extends TxSigner {
   final PsbtTxData txData;
 
   PsbtTxSigner(WalletType wallet, this.txData) : super(wallet: wallet);
+
   @override
   PsbtTxData sign() {
     if (txData.isTaproot) {
       _signTaprootInputs();
+      txData.isSigned = true;
     } else {
-      _signLegacyInputs();
+      txData.isSigned = false;
+      txData.isSigned = _signLegacyInputs();
     }
-    txData.isSigned = true;
     return txData;
   }
 
-  /// Sign Legacy P2PKH transaction inputs
-  void _signLegacyInputs() {
-    for (int i = 0; i < txData.psbt.inputs.length; i++) {
-      final input = txData.psbt.inputs[i];
-
-      if (input.previousTransaction != null) {
-        final prevTx = input.previousTransaction!;
-        final outputIndex = txData.psbt.unsignedTransaction!.inputs[i].index;
-        final prevOutput = prevTx.outputs[outputIndex];
-
-        // Get proper signature hash using Bitcoin standard method
-        final utxoSerialized = prevOutput.serialize();
-        final sigHashHex = txData.psbt.unsignedTransaction!.getSigHash(
-          i,
-          utxoSerialized,
-          false, // isSegwit - false for legacy P2PKH
-        );
-
-        // Sign transaction hash using ECDSA
-        final signature = wallet.sign(sigHashHex);
-
-        // Add signature to PSBT (use dynamicToString to avoid 0x prefix)
-        txData.psbt.addSignature(i, signature, wallet.publicKey.toStr());
+  /// Sign only P2PKH inputs. A mixed PSBT may still need another signer.
+  bool _signLegacyInputs() {
+    final psbt = txData.psbt;
+    final prevouts = _gatherPrevouts();
+    final pending = <int>[];
+    var complete = true;
+    for (int i = 0; i < prevouts.length; i++) {
+      final prevout = prevouts[i];
+      if (prevout.p2pkhPublicKeyHash == null) {
+        complete = false;
+        continue;
+      }
+      final input = psbt.inputs[i];
+      if (input.partialSigs!.isEmpty && input.taprootKeySpendSignature == null) {
+        pending.add(i);
+      } else if (!_verifyLegacyInput(i, prevout)) {
+        throw FormatException('Invalid existing signature for P2PKH input $i');
       }
     }
+
+    // Check existing signatures and finish all new signatures before changing the PSBT.
+    if (pending.isEmpty) return complete;
+    final signatures = <int, String>{};
+    for (final i in pending) {
+      final sigHashHex = psbt.unsignedTransaction!.getSigHash(i, prevouts[i].fullOutputHex, false);
+      signatures[i] = wallet.sign(sigHashHex);
+    }
+    final publicKey = wallet.publicKey.toStr();
+    signatures.forEach((i, signature) => psbt.addSignature(i, signature, publicKey));
+    return complete;
   }
 
   /// Gather every input's prevout scriptPubKey/amount (and, for Taproot,
@@ -80,44 +87,20 @@ class PsbtTxSigner extends TxSigner {
   /// one being signed, so this must cover *all* inputs regardless of which
   /// one is being signed or verified.
   List<_Prevout> _gatherPrevouts() {
-    final psbtInputs = txData.psbt.inputs;
-    final unsignedInputs = txData.psbt.unsignedTransaction!.inputs;
     final prevouts = <_Prevout>[];
-
-    for (int i = 0; i < psbtInputs.length; i++) {
-      final input = psbtInputs[i];
-      if (input.witnessUtxo != null) {
-        final scriptPubKey = input.witnessUtxo!.scriptPubKey;
-        prevouts.add(_Prevout(
-          scriptPubKey.serialize(),
-          input.witnessUtxo!.serialize(),
-          input.witnessUtxo!.amount,
-          scriptPubKey.isP2TR()
-              ? Uint8List.fromList(scriptPubKey.commands[1])
-              : null,
-          scriptPubKey.isP2PKH()
-              ? Uint8List.fromList(scriptPubKey.commands[2])
-              : null,
-        ));
-      } else if (input.previousTransaction != null) {
-        final prevTx = input.previousTransaction!;
-        final outputIndex = unsignedInputs[i].index;
-        final prevOutput = prevTx.outputs[outputIndex];
-        final scriptPubKey = prevOutput.scriptPubKey;
-        prevouts.add(_Prevout(
-          scriptPubKey.serialize(),
-          prevOutput.serialize(),
-          prevOutput.amount,
-          scriptPubKey.isP2TR()
-              ? Uint8List.fromList(scriptPubKey.commands[1])
-              : null,
-          scriptPubKey.isP2PKH()
-              ? Uint8List.fromList(scriptPubKey.commands[2])
-              : null,
-        ));
-      } else {
-        throw Exception('No UTXO information found for input $i');
-      }
+    for (final output in txData.psbt.getInputUtxos()) {
+      final scriptPubKey = output.scriptPubKey;
+      prevouts.add(_Prevout(
+        scriptPubKey.serialize(),
+        output.serialize(),
+        output.amount,
+        scriptPubKey.isP2TR()
+            ? Uint8List.fromList(scriptPubKey.commands[1])
+            : null,
+        scriptPubKey.isP2PKH()
+            ? Uint8List.fromList(scriptPubKey.commands[2])
+            : null,
+      ));
     }
     return prevouts;
   }
@@ -218,39 +201,33 @@ class PsbtTxSigner extends TxSigner {
         } catch (_) {
           return false;
         }
-      } else {
-        final partialSigs = input.partialSigs;
-        if (partialSigs == null || partialSigs.length != 2) return false;
-        final signature = partialSigs[0];
-        final Uint8List signatureBytes;
-        final Uint8List publicKey;
-        try {
-          signatureBytes = fromHex(signature);
-          publicKey = fromHex(partialSigs[1]);
-        } catch (_) {
-          return false;
-        }
-        if (signatureBytes.isEmpty || signatureBytes.last != 0x01) {
-          return false;
-        }
-        final expectedPublicKeyHash = prevouts[i].p2pkhPublicKeyHash;
-        if (expectedPublicKeyHash == null ||
-            dynamicToString(sha160fromByte(publicKey)) !=
-                dynamicToString(expectedPublicKeyHash)) {
-          return false;
-        }
-
-        final sigHashHex = txData.psbt.unsignedTransaction!.getSigHash(
-          i,
-          prevouts[i].fullOutputHex,
-          false,
-        );
-        if (!EcdaSignature.verifyDerWithHashType(
-            sigHashHex, publicKey, signature)) {
-          return false;
-        }
+      } else if (!_verifyLegacyInput(i, prevouts[i])) {
+        return false;
       }
     }
     return true;
+  }
+
+  bool _verifyLegacyInput(int i, _Prevout prevout) {
+    final input = txData.psbt.inputs[i];
+    final partialSigs = input.partialSigs;
+    if (input.taprootKeySpendSignature != null || partialSigs == null || partialSigs.length != 2) return false;
+    final signature = partialSigs[0];
+    final Uint8List signatureBytes;
+    final Uint8List publicKey;
+    try {
+      signatureBytes = fromHex(signature);
+      publicKey = fromHex(partialSigs[1]);
+    } catch (_) {
+      return false;
+    }
+    if (signatureBytes.isEmpty || signatureBytes.last != 0x01) return false;
+    final expectedPublicKeyHash = prevout.p2pkhPublicKeyHash;
+    if (expectedPublicKeyHash == null || dynamicToString(sha160fromByte(publicKey)) != dynamicToString(expectedPublicKeyHash)) {
+      return false;
+    }
+
+    final sigHashHex = txData.psbt.unsignedTransaction!.getSigHash(i, prevout.fullOutputHex, false);
+    return EcdaSignature.verifyDerWithHashType(sigHashHex, publicKey, signature);
   }
 }

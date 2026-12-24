@@ -649,7 +649,7 @@ class Transaction {
     var offset = 0;
     // Any changes made to the ByteData will also change the buffer, and vice versa.
     // https://api.dart.dev/stable/2.7.1/dart-typed_data/ByteBuffer/asByteData.html
-    var bytes = buffer.buffer.asByteData();
+    final bytes = ByteData.sublistView(buffer);
 
     int readUInt8() {
       final i = bytes.getUint8(offset);
@@ -682,7 +682,7 @@ class Transaction {
 
     int readVarInt() {
       final vi = varuint.decode(buffer, offset);
-      offset += varuint.encodingLength(vi);
+      offset += varuint.decodedLength(buffer[offset]);
       return vi;
     }
 

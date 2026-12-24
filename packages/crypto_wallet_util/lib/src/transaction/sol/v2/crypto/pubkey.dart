@@ -32,7 +32,7 @@ class Pubkey {
 
   /// Creates a [Pubkey] from a `base-58` encoded [pubkey].
   factory Pubkey.fromBase58(final String pubkey) {
-    return Pubkey.fromUint8List(base58.decode(pubkey));
+    return Pubkey._fromEncodedBytes(pubkey.isEmpty ? Uint8List(0) : base58.decode(pubkey));
   }
 
   /// Creates a [Pubkey] from a `base-58` encoded [pubkey].
@@ -44,7 +44,13 @@ class Pubkey {
 
   /// Creates a [Pubkey] from a `base-64` encoded [pubkey].
   factory Pubkey.fromBase64(final String pubkey) {
-    return Pubkey.fromUint8List(base64.decode(pubkey));
+    return Pubkey._fromEncodedBytes(base64.decode(pubkey));
+  }
+
+  // Check both wire encodings before conversion to BigInt loses the original width.
+  factory Pubkey._fromEncodedBytes(Uint8List bytes) {
+    if (bytes.length != nacl.pubkeyLength) throw const FormatException('Invalid Solana public key length');
+    return Pubkey.fromUint8List(bytes);
   }
 
   /// Creates a [Pubkey] from a `base-64` encoded [pubkey].
@@ -102,6 +108,7 @@ class Pubkey {
 
   /// Returns this [Pubkey] as a byte array.
   Uint8List toBytes() {
+    if (_value.isNegative || _value.bitLength > nacl.pubkeyLength * 8) throw const FormatException('Solana public key out of range');
     return _value.toUint8List(nacl.pubkeyLength);
   }
 

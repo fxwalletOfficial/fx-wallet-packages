@@ -1,7 +1,6 @@
 import 'package:crypto_wallet_util/crypto_utils.dart';
 
-/// Provide default config for **ckb**, address type is [AddressType.BECH32], bip44 path is [CKB_PATH].  
-/// Testnet and mainnet share the same setting. Use [mainnet] to instantiate [CkbCoin].
+/// Both CKB networks use the same derivation path but distinct address prefixes.
 class CKBChain extends ConfChain {
   CKBChain()
       : super(
@@ -16,6 +15,6 @@ class CKBChain extends ConfChain {
               bip44Path: CKB_PATH,
               addressType: AddressType.BECH32,
               bech32Length: 42,
-              prefix: CKB_PREFIX,
+              prefix: CKB_TESTNET_PREFIX,
             ));
 }

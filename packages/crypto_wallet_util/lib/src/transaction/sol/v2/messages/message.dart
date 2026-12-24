@@ -18,6 +18,8 @@ import 'message_instruction.dart';
 /// ------------------------------------------------------------------------------------------------
 
 class Message {
+  static const int _blockhashLength = 32;
+
   /// Creates a the list of [instructions] to be processed atomically by a transaction.
   Message({
     required this.version,
@@ -194,8 +196,11 @@ class Message {
       }
     }
 
+    // Sorting the other writable signers must never move the fee payer out of slot zero.
+    writableSigners.remove(payer);
     writableSigners.sort((a, b) =>
         a.toBase58().toLowerCase().compareTo(b.toBase58().toLowerCase()));
+    writableSigners.insert(0, payer);
     readonlySigners.sort((a, b) =>
         a.toBase58().toLowerCase().compareTo(b.toBase58().toLowerCase()));
     writableNonSigners.sort((a, b) =>
@@ -220,11 +225,9 @@ class Message {
     final List<Pubkey> accountKeys =
         staticAccountKeys + writableLookups + readonlyLookups;
 
-    // DEBUG: Check that the first account is the payer.
-    assert(accountKeys.first == payer, 'Missing payer.');
-
-    // DEBUG: Check for duplicate accounts.
-    assert(accountKeys.length == Set.of(accountKeys).length, 'Duplicate keys.');
+    if (accountKeys.first != payer || accountKeys.toSet().length != accountKeys.length) {
+      throw const FormatException('Invalid Solana payer or duplicate account');
+    }
 
     // Create map from account key to index.
     final Map<Pubkey, int> accountKeysMap = {};
@@ -239,7 +242,7 @@ class Message {
         MessageInstruction(
           programIdIndex: accountKeysMap[instruction.programId]!,
           accounts: instruction.keys.map((e) => accountKeysMap[e.pubkey]!),
-          data: base58.encode(instruction.data),
+          data: instruction.data.isEmpty ? '' : base58.encode(instruction.data),
         ),
       );
     }
@@ -301,8 +304,39 @@ class Message {
     return accountKeys.where((pubkey) => !programIds.contains(pubkey));
   }
 
+  // Static keys contain all signers. The first signer must be a writable payer.
+  void _checkAccounts() {
+    final count = header.numRequiredSignatures;
+    final totalKeys = accountKeys.length + numAccountKeysFromLookups;
+    if (version != null && version != 0) throw const FormatException('Unsupported Solana message version');
+    if (count < 1 || count > accountKeys.length || count > (version == null ? 127 : 255) ||
+        header.numReadonlySignedAccounts < 0 || header.numReadonlySignedAccounts >= count ||
+        header.numReadonlyUnsignedAccounts < 0 || header.numReadonlyUnsignedAccounts > accountKeys.length - count ||
+        totalKeys > 256 || accountKeys.toSet().length != accountKeys.length) {
+      throw const FormatException('Invalid Solana accounts or signature header');
+    }
+
+    // Only instruction accounts can reference loaded addresses. The payer cannot be a program.
+    for (final instruction in instructions) {
+      if (instruction.programIdIndex <= 0 || instruction.programIdIndex >= accountKeys.length ||
+          instruction.accounts.any((index) => index < 0 || index >= totalKeys)) {
+        throw const FormatException('Invalid Solana instruction index');
+      }
+    }
+    for (final lookup in addressTableLookups) {
+      // Lookup indexes are bytes. The table contents are not part of the message.
+      if (version == null || lookup.writableIndexes.followedBy(lookup.readonlyIndexes).any((index) => index < 0 || index > 255)) {
+        throw const FormatException('Invalid Solana lookup index');
+      }
+      if (lookup.writableIndexes.isEmpty && lookup.readonlyIndexes.isEmpty) {
+        throw const FormatException('Empty Solana address table lookup');
+      }
+    }
+  }
+
   /// Encodes this message into a buffer.
   Buffer serialize() {
+    _checkAccounts();
     // Create a fixed-length writable buffer for signed data.
     final signaturesBuffer = BufferWriter(2048);
 
@@ -327,9 +361,10 @@ class Message {
       signaturesBuffer.setBuffer(accountKey.toBytes());
     }
 
-    /// Write the 32-byte SHA-256 hash.
-    final String blockhash = recentBlockhash;
-    signaturesBuffer.setBuffer(base58.decode(blockhash));
+    // The blockhash has no length prefix, so a wrong size would shift the instruction list.
+    final blockhash = recentBlockhash.isEmpty ? Uint8List(0) : base58.decode(recentBlockhash);
+    if (blockhash.length != _blockhashLength) throw const FormatException('Invalid Solana recentBlockhash length');
+    signaturesBuffer.setBuffer(blockhash);
 
     // Create a fixed-length writable buffer with the maximum packet size.
     final instructionsBuffer = BufferWriter(packetDataSize);
@@ -353,7 +388,7 @@ class Message {
       instructionsBuffer.setBuffer(keyIndices);
 
       // Compact array of opaque 8-bit data.
-      final Uint8List data = base58.decode(instruction.data);
+      final Uint8List data = instruction.data.isEmpty ? Uint8List(0) : base58.decode(instruction.data);
       final List<int> dataLength = shortvec.encodeLength(data.length);
       instructionsBuffer.setBuffer(dataLength);
       instructionsBuffer.setBuffer(data);
@@ -407,8 +442,12 @@ class Message {
       Message.fromBuffer(Buffer.fromString(encoded, BufferEncoding.base64));
 
   /// Decode a buffer into a [Message] instance.
-  factory Message.fromBuffer(final Buffer buffer) =>
-      Message.fromBufferReader(buffer.reader);
+  factory Message.fromBuffer(final Buffer buffer) {
+    final reader = buffer.reader;
+    final message = Message.fromBufferReader(reader);
+    if (!reader.isEmpty) throw const FormatException('Trailing Solana message bytes');
+    return message;
+  }
 
   /// Decodes a buffer reader into a [Message] instance.
   factory Message.fromBufferReader(final BufferReader reader) {
@@ -416,6 +455,7 @@ class Message {
     final int prefix = reader.getUint8();
     final int maskedPrefix = prefix & versionPrefixMask;
     final int? version = prefix != maskedPrefix ? maskedPrefix : null;
+    if (version != null && version != 0) throw const FormatException('Unsupported Solana message version');
     if (version == null) reader.advance(-1); // unread the first byte.
 
     /// Read the message header.
@@ -432,7 +472,7 @@ class Message {
     }
 
     /// Read the blockhash.
-    final Buffer recentBlockhash = reader.getBuffer(nacl.pubkeyLength);
+    final Buffer recentBlockhash = reader.getBuffer(_blockhashLength);
 
     /// Read the instructions.
     final int instructionCount = shortvec.decodeLength(reader);
@@ -443,7 +483,7 @@ class Message {
       final accounts = reader.getBuffer(accountCount);
       final int dataLength = shortvec.decodeLength(reader);
       final Buffer dataSlice = reader.getBuffer(dataLength);
-      final String data = base58.encode(dataSlice.asUint8List());
+      final String data = dataLength == 0 ? '' : base58.encode(dataSlice.asUint8List());
       instructions.add(
         MessageInstruction(
           programIdIndex: programIdIndex,
@@ -487,7 +527,7 @@ class Message {
       recentBlockhash: base58.encode(recentBlockhash.asUint8List()),
       instructions: instructions,
       addressTableLookups: addressTableLookups,
-    );
+    ).._checkAccounts();
   }
 
   /// Serializes this message into an encoded string.

@@ -106,7 +106,14 @@ class SiaCoin extends WalletType {
   /// signature should be base64
   @override
   bool verify(String signedMessage, String message) {
-    return ED25519.verify(publicKey, base64.decode(signedMessage), message);
+    try {
+      // The wire format is standard base64. Dart also decodes URL and percent escapes.
+      final signature = base64.decode(signedMessage);
+      if (signature.length != 64 || base64.encode(signature) != signedMessage) return false;
+      return ED25519.verify(publicKey, signature, message);
+    } on FormatException {
+      return false;
+    }
   }
 
   /// generate private key from [mnemonic], support 28 or 29 words.

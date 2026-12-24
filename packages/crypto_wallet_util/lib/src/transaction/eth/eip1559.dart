@@ -4,6 +4,7 @@ import 'package:crypto_wallet_util/src/transaction/eth/lib/eth_lib.dart';
 import 'package:crypto_wallet_util/src/transaction/eth/tx_data.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'lib/rlp.dart' as rlp;
+import 'lib/transaction_codec.dart';
 
 const int TRANSACTION_TYPE = 2;
 final Uint8List TRANSACTION_TYPE_BUFFER =
@@ -31,36 +32,11 @@ class Eip1559TxData extends EthTxData {
     ];
   }
 
-  /// Returns the serialized encoding of the EIP-1559 transaction.
-  /// If [sig] is true, return with signature, false without signature. Default is true.
   @override
   Uint8List serialize({bool sig = true}) {
-    final base = sig ? raw() : raw().sublist(0, 9);
+    final fields = raw();
+    final base = sig && hasOuterSignature(data) ? fields : fields.sublist(0, 9);
     return Uint8List.fromList(TRANSACTION_TYPE_BUFFER + rlp.encode(base));
-  }
-
-  /// Returns the serialized unsigned tx (hashed or raw), which can be used.
-  @override
-  Uint8List getMessageToSign() {
-    List base = raw().sublist(0, 9);
-    var msg = TRANSACTION_TYPE_BUFFER + rlp.encode(base);
-
-    return getKeccakDigest(dynamicToUint8List(msg));
-  }
-
-  // for hd wallet
-  Uint8List txsMsg(int v, BigInt r, BigInt s) {
-    if (v == 0 || v == 1) {
-      data.v = v;
-    } else if (v == 27 || v == 28) {
-      data.v = v - 27;
-    } else {
-      data.v = v;
-    }
-    data.r = r;
-    data.s = s;
-
-    return serialize();
   }
 
   String signIng(Uint8List privateKey) {
@@ -91,28 +67,12 @@ class Eip1559TxData extends EthTxData {
   }
 
   factory Eip1559TxData.deserialize(String hash) {
-    /// delete transaction type
-    final data = hash.substring(2);
-    final decodeData = rlp.decode(dynamicToUint8List(data));
-
-    final chainId = hexToBigInt(dynamicToString(decodeData[0])).toInt();
-
-    final txData = EthTxDataRaw(
-        nonce: hexToBigInt(dynamicToString(decodeData[1])).toInt(),
-        maxPriorityFeePerGas:
-            hexToBigInt(dynamicToString(decodeData[2])).toInt(),
-        maxFeePerGas: hexToBigInt(dynamicToString(decodeData[3])).toInt(),
-        gasLimit: hexToBigInt(dynamicToString(decodeData[4])).toInt(),
-        to: dynamicToHex(decodeData[5]),
-        value: hexToBigInt(dynamicToString(decodeData[6])),
-        data: dynamicToHex(decodeData[7]));
-
-    if (decodeData.length == 12) {
-      txData.v = hexToBigInt(dynamicToString(decodeData[9])).toInt();
-      txData.r = hexToBigInt(dynamicToString(decodeData[10]));
-      txData.s = hexToBigInt(dynamicToString(decodeData[11]));
-    }
-    return Eip1559TxData(data: txData, network: TxNetwork(chainId: chainId));
+    final fields = transactionFields(hash, type: TRANSACTION_TYPE);
+    final data = decodeTypedData(fields, unsignedLength: 9);
+    final network = TxNetwork(chainId: rlpInt(fields[0]));
+    return Eip1559TxData(data: data, network: network)
+      ..isSigned = data.v != null
+      ..signature = data.v == null ? '' : strip0xHex(hash).toLowerCase();
   }
 
   @override

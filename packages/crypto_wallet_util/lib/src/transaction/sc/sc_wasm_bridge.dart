@@ -167,8 +167,7 @@ class ScTransactionBuilder {
   }
 
   Future<ScTxData> build(ScUnsignedTransaction unsignedTx) async {
-    final result = await wasmBridge.processUnsignedTransaction(unsignedTx);
-    return ScTxData(transaction: result.transaction, toSign: result.toSign);
+    return ScTxData.fromUnsigned(unsignedTx, wasmBridge);
   }
 
   /// Extracts canonical signing semantics from the complete unsigned V2

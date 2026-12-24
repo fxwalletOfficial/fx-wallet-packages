@@ -8,9 +8,7 @@ class ScriptSignature extends Script {
   ScriptSignature(super.cmds);
 
   /// Parse the script from the given script hex.
-  factory ScriptSignature.parse(String script) {
-    return ScriptSignature(Script.parse(Converter.hexToBytes(script)));
-  }
+  ScriptSignature.parse(String script) : super.fromBytes(Converter.hexToBytes(script));
 
   /// Create a script from the given script byte.
   factory ScriptSignature.fromScriptByte(Uint8List scriptByte) {

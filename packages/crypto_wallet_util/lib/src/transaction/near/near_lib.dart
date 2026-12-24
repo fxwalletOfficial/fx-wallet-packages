@@ -28,29 +28,29 @@ class Action {
   Action({required this.enumValue, this.transfer, this.functionCall});
 
   factory Action.fromJson(Map<String, dynamic> json) {
-    if (json['enum'] == NearTransferType.transfer) {
+    if (json['enum'] == NearTransferType.transfer && json['functionCall'] == null) {
       return Action(
-        transfer: Transfer.fromJson(json['transfer']),
+        transfer: Transfer.fromJson(Map<String, dynamic>.from(json['transfer'])),
         enumValue: json['enum'],
       );
     }
-    if (json['enum'] == NearTransferType.functionCall) {
+    if (json['enum'] == NearTransferType.functionCall && json['transfer'] == null) {
       return Action(
-        functionCall: FunctionCall.fromJson(json['functionCall']),
+        functionCall: FunctionCall.fromJson(Map<String, dynamic>.from(json['functionCall'])),
         enumValue: json['enum'],
       );
     }
-    return Action(enumValue: 'errorType');
+    throw const FormatException('Unsupported NEAR action');
   }
 
   Map<String, dynamic> toJson() {
-    if (enumValue == NearTransferType.transfer) {
+    if (enumValue == NearTransferType.transfer && transfer != null && functionCall == null) {
       return {
         'transfer': transfer!.toJson(),
         'enum': enumValue,
       };
     }
-    if (enumValue == NearTransferType.functionCall) {
+    if (enumValue == NearTransferType.functionCall && functionCall != null && transfer == null) {
       return {
         'functionCall': functionCall!.toJson(),
         'enum': enumValue,
@@ -99,7 +99,7 @@ class FunctionCall {
     return FunctionCall(
       methodName: json['methodName'],
       args: json['args'],
-      gas: json['gas'],
+      gas: json['gas'] is String ? int.parse(json['gas'], radix: 10) : json['gas'],
       deposit: json['deposit'],
     );
   }
@@ -134,11 +134,11 @@ class Transaction {
   factory Transaction.fromJson(Map<String, dynamic> json) {
     return Transaction(
       signerId: json['signerId'],
-      publicKey: PublicKey.fromJson(json['publicKey']),
+      publicKey: PublicKey.fromJson(Map<String, dynamic>.from(json['publicKey'])),
       nonce: json['nonce'],
       receiverId: json['receiverId'],
       actions:
-          (json['actions'] as List).map((e) => Action.fromJson(e)).toList(),
+          (json['actions'] as List).map((e) => Action.fromJson(Map<String, dynamic>.from(e))).toList(),
       blockHash: json['blockHash'],
     );
   }

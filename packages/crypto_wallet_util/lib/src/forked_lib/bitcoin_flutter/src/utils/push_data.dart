@@ -17,33 +17,34 @@ class EncodedPushData {
 }
 
 EncodedPushData encode(Uint8List? buffer, number, offset) {
-  var size = encodingLength(number);
+  final size = encodingLength(number);
+  final bytes = ByteData.sublistView(buffer!, offset, offset + size as int);
   // ~6 bit
   if (size == 1) {
-    buffer!.buffer.asByteData().setUint8(offset, number);
+    bytes.setUint8(0, number);
 
     // 8 bit
   } else if (size == 2) {
-    buffer!.buffer.asByteData().setUint8(offset, OPS['OP_PUSHDATA1']!);
-    buffer.buffer.asByteData().setUint8(offset + 1, number);
+    bytes.setUint8(0, OPS['OP_PUSHDATA1']!);
+    bytes.setUint8(1, number);
 
     // 16 bit
   } else if (size == 3) {
-    buffer!.buffer.asByteData().setUint8(offset, OPS['OP_PUSHDATA2']!);
-    buffer.buffer.asByteData().setUint16(offset + 1, number, Endian.little);
+    bytes.setUint8(0, OPS['OP_PUSHDATA2']!);
+    bytes.setUint16(1, number, Endian.little);
 
     // 32 bit
   } else {
-    buffer!.buffer.asByteData().setUint8(offset, OPS['OP_PUSHDATA4']!);
-    buffer.buffer.asByteData().setUint32(offset + 1, number, Endian.little);
+    bytes.setUint8(0, OPS['OP_PUSHDATA4']!);
+    bytes.setUint32(1, number, Endian.little);
   }
 
   return EncodedPushData(size: size, buffer: buffer);
 }
 
 DecodedPushData? decode(Uint8List bf, int offset) {
-  var buffer = bf.buffer;
-  var opcode = buffer.asByteData().getUint8(offset);
+  final buffer = ByteData.sublistView(bf);
+  var opcode = buffer.getUint8(offset);
   int number, size;
 
   // ~6 bit
@@ -54,13 +55,13 @@ DecodedPushData? decode(Uint8List bf, int offset) {
     // 8 bit
   } else if (opcode == OPS['OP_PUSHDATA1']) {
     if (offset + 2 > buffer.lengthInBytes) return null;
-    number = buffer.asByteData().getUint8(offset + 1);
+    number = buffer.getUint8(offset + 1);
     size = 2;
 
     // 16 bit
   } else if (opcode == OPS['OP_PUSHDATA2']) {
     if (offset + 3 > buffer.lengthInBytes) return null;
-    number = buffer.asByteData().getUint16(offset + 1);
+    number = buffer.getUint16(offset + 1, Endian.little);
     size = 3;
 
     // 32 bit
@@ -68,7 +69,7 @@ DecodedPushData? decode(Uint8List bf, int offset) {
     if (offset + 5 > buffer.lengthInBytes) return null;
     if (opcode != OPS['OP_PUSHDATA4']) throw ArgumentError('Unexpected opcode');
 
-    number = buffer.asByteData().getUint32(offset + 1);
+    number = buffer.getUint32(offset + 1, Endian.little);
     size = 5;
   }
 

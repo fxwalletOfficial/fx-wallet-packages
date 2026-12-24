@@ -44,8 +44,10 @@ class LtcCoin extends WalletType {
   @override
   String publicKeyToAddress(Uint8List publicKey) {
     if (isTaproot) {
-      // Taproot P2TR address, bech32m encoded, starts with ltc1p
-      return P2PKH.getTaprootAddress(publicKey, 'ltc');
+      final network = setting.networkType ?? _defaultWalletSetting.networkType!;
+      final prefix = network.bech32;
+      if (prefix == null || prefix.isEmpty) throw ArgumentError('LTC Taproot requires a network HRP');
+      return P2PKH.getTaprootAddress(publicKey, prefix);
     } else {
       final addressBytes = sha160fromByte(publicKey);
       Uint8List versionedHash = Uint8List(21);

@@ -14,9 +14,9 @@ class ScriptPublicKey extends Script {
   ScriptPublicKey(super.cmds);
 
   /// Parse the script from the given script hex.
-  factory ScriptPublicKey.parse(String script) {
-    return ScriptPublicKey(Script.parse(Converter.hexToBytes(script)));
-  }
+  ScriptPublicKey.parse(String script) : this.fromBytes(Converter.hexToBytes(script));
+
+  ScriptPublicKey.fromBytes(super.bytes, {super.isSiblingOutput}) : super.fromBytes();
 
   /// Create a script from the given script byte.
   factory ScriptPublicKey.fromScriptByte(List<dynamic> scriptByte) {

@@ -439,9 +439,18 @@ class Buffer extends Iterable<int> {
   /// Creates a [Buffer] from a [DateTime].
   factory Buffer.fromDateTime(final DateTime dateTime) => Buffer(ByteLength.i64)..setDateTime(dateTime, 0);
 
-  /// Creates a [Buffer] from a list of [bytes].
-  factory Buffer.fromList(final Iterable<int> bytes, [final int? length])
-    => Buffer(length ?? bytes.length).._data.setAll(0, bytes);
+  /// Creates a [Buffer] from [bytes]. Throws [FormatException] for values outside 0..255.
+  factory Buffer.fromList(final Iterable<int> bytes, [final int? length]) {
+    final buffer = Buffer(length ?? bytes.length);
+    if (bytes is Uint8List) return buffer..setAll(0, bytes);
+
+    // Check each value before writing it, since Uint8List silently truncates integers.
+    for (final (index, byte) in bytes.indexed) {
+      if (byte < 0 || byte > _maxUint8) throw FormatException('Invalid Solana byte at index $index');
+      buffer[index] = byte;
+    }
+    return buffer;
+  }
 
   /// Creates a [Buffer] from an [encoded] string.
   factory Buffer.fromString(final String encoded, [ final BufferEncoding encoding = BufferEncoding.utf8]) => Buffer.fromList(_decode(encoded, encoding));

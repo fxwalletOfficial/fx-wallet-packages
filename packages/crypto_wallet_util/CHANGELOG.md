@@ -7,12 +7,40 @@
   `AddressUtils.checkNanoAddress`: `nano_` addresses and the legacy `xrb_`
   prefix, the Nano base32 alphabet and the 5-byte BLAKE2b public-key checksum.
 
+### Changed
+
+- Local SOL signing and verification with `SolTxSigner` and `SolTxSignerV2` now require a `SolCoin`. Use `SolanaTransaction.addSignature()` for externally produced signatures. Both entry points validate the message before asking the wallet to sign, including the optional initialization message in the legacy flow.
+- Use `AlphTxSigner.forTransfer` and `KasTxSigner.forTransfer` with independently confirmed payment details for ALPH, KAS and KLS. The original constructors remain available. Without payment context, ALPH checks the transaction ID and KAS/KLS rely on supplied input digests. Both KAS/KLS paths reject changes to the transaction during signing.
+- `AccountTransfer.assetKind` is available through the `AccountTransferAsset` extension. An unresolved SUI coin reports `AccountAssetKind.unknown`. Existing `asset` values and the `AccountTransfer` interface are unchanged.
+
 ### Fixed
 
+- Wallet selection, private key imports and address validation now recognize mixed-case Kaspa and Karlsen names. Historical mnemonic recovery still uses the original spelling.
+- Wallet imports now isolate built-in defaults, including nested network parameters. Explicit settings remain live references.
+- SOL now checks the blockhash of each message and exports signatures only while the signed request is unchanged. Use `SolTxSigner.sign()` from `package:crypto_wallet_util/transaction.dart` instead of setting signature fields manually. Encoded keys must decode to 32 bytes. Instruction bytes must be in 0–255, with strings accepted only as decimal integers.
+- For SC, build with `ScTxData.fromUnsigned` or sign the result of `await restored.rebuild(builder)` after restoring unsigned JSON. SCP rechecks restored digests against the transaction. Both reject unsigned or modified exports with an empty map. `ScpTxData.toBroadcast()` returns an independent copy on each successful call.
+- **Migration for APT, ALGO, SUI, NEAR, FIL and ICP**. `toBroadcast()` throws `StateError` for unsigned or modified transactions. Check `signer.checkTxData()` before signing and `signer.verify()` before export. If the transaction changes, confirm and sign it again. Restoring JSON alone does not restore the verified signature state. See [APT, ALGO and SUI](test/issue_110_account_transfers.md) and [NEAR and FIL](test/issue_110_near_fil.md).
+- ICP Ledger transfers verify the original request, wallet type and signature. Equivalent orderings of the six Candid type definitions are accepted. The signing message must match the original argument bytes. `IcpTxData.toBroadcast()` returns the raw public key and `isStoic`. See [ICP transfer checks](test/issue_110_icp.md).
+- ALPH signing checks the transaction ID against the unsigned bytes. KAS and KLS recompute input digests when given a `KasTransfer` and commit signatures only after all inputs pass verification. See [transfer checks and limits](test/issue_110_transfers.md).
+- EIP-712 V4 rejects non-boolean elements in `bool` arrays and values wider than the declared `bytesN` array element size before signing.
+- CKB accepts short, legacy full and Bech32m full addresses on the selected network. LTC Taproot uses the configured network prefix.
+- CKB recovery preserves the recorded address format and checks the complete lock. CKB, LTC and FIL configuration lookups isolate each wallet's network settings.
+- Filecoin checks ID bounds and validates actor and BLS recipients on their original network.
+- Default recovery accepts valid non-English BIP39 input verbatim and preserves Sia's recovery format. Ambiguous legacy spellings and Unicode changes require an explicit choice. See the [recovery guide](test/issue_107_recovery.md) before upgrading.
+- CKB serialization preserves the existing `data1` hash type and rejects unsupported types such as `data2`.
 - XRP accepts raw private keys with leading zeros. ETH derives addresses from the supplied public key.
 - Wallets copy key buffers on import and export. Random bytes cover all 256 values. BIP39 validates entropy size in release builds.
 - Address validation checks the decoded length of SOL addresses and the checksums of TRX, XRP and FIL addresses.
 - Private key imports and address checks honor FIL and Bitcoin-family network settings and resolve KAS and KLS aliases.
+- BTC PSBT parsing accepts unpadded Base64 and a single legacy trailing zero. Serialization omits the extra zero.
+- BTC signing checks supplied prevouts and returned PSBT signatures. Transaction and witness lengths use CompactSize within byte view bounds.
+- PSBT reports the first non-change recipient. GSPL excludes change by script and amount at any output position when a change address is supplied.
+- Legacy infers the EIP-155 chain ID from the signing payload or signature and rejects conflicting caller IDs. Decoded signed EVM transactions can be verified against the expected sender.
+- EIP-1559 and EIP-7702 reject non-empty access lists, malformed fields and unsupported integer widths. EIP-7702 requires one authorization and encodes its signature as minimal RLP integers.
+- EIP-7702 authorization signing requires a matching signer address. Pass the current authority nonce with a payer, or the effective nonce when omitting the payer. Unsigned authorization placeholders are preview-only.
+- EthDataDecoder decodes arrays, nested tuples, fixed bytes and UTF-8 strings. Unknown, unsupported or malformed calls return an error and the complete original calldata in rawData.
+- ABI encoding and EIP-712 V4 hashing reject fixed arrays with missing or extra elements. Callers can catch AbiArrayLengthError before signing.
+- V1 typed data arrays require boolean values for bool, exactly N bytes for bytesN, and signed integers within the declared range.
 
 ## [2.2.0] - 2026-10-21
 ### Changed

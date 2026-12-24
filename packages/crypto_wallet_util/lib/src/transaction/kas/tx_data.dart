@@ -1,5 +1,14 @@
+import 'dart:convert';
+
+import 'package:convert/convert.dart' show hex;
+import 'package:crypto_wallet_util/src/transaction/kas/transfer.dart';
 import 'package:crypto_wallet_util/src/type/tx_data_type.dart';
+import 'package:crypto_wallet_util/src/type/tx_signer_type.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/wallets/kas.dart' show KasCoin;
 import 'kas_lib.dart';
+
+part 'tx_signer.dart';
 
 /// [KasTxData] requires [version], [inputs], [outputs], [lockTime], [subnetworkId], [allowOrphan]
 /// [inputs] is the parameter to be signed.
@@ -11,6 +20,7 @@ class KasTxData extends TxData {
   final String subnetworkId;
   final bool allowOrphan;
   List<String> messages = [];
+  String? _signedSnapshot;
 
   KasTxData(
       {required this.version,
@@ -21,6 +31,12 @@ class KasTxData extends TxData {
       required this.allowOrphan});
 
   factory KasTxData.fromJson(Map<String, dynamic> json) {
+    final raw = json['transaction_kaspa'];
+    // The V1 codec cannot represent a non-native gas or payload commitment.
+    if (raw is! Map || (raw.containsKey('gas') && raw['gas'] != 0 && raw['gas'] != '0') ||
+        (raw.containsKey('payload') && raw['payload'] != '')) {
+      throw const FormatException('Unsupported KAS/KLS transaction');
+    }
     List<Input> inputs = (json['transaction_kaspa']['inputs'] as List)
         .map((input) => Input.fromJson(input))
         .toList();
@@ -52,9 +68,27 @@ class KasTxData extends TxData {
     };
   }
 
+  /// Only the signer may commit the full set of verified scripts and enable export.
+  void _setSignatures(List<String> hashes, List<String> scripts) {
+    if (hashes.length != inputs.length || scripts.length != inputs.length || inputs.isEmpty) {
+      throw const FormatException('KAS/KLS input count mismatch');
+    }
+    for (var i = 0; i < inputs.length; i++) {
+      inputs[i].signatureScript = scripts[i];
+    }
+    messages = hashes;
+    _signedSnapshot = _snapshot;
+    isSigned = true;
+  }
+
+  String get _snapshot => jsonEncode(toJson());
+
+  /// The public models remain mutable. Never export a different transaction after signing.
+  bool get matchesSignedTransaction => isSigned && _signedSnapshot == _snapshot;
+
   @override
   Map<String, dynamic> toBroadcast() {
-    if (!isSigned) return {};
+    if (!matchesSignedTransaction) return {};
     return {
       'transaction': {
         'version': version,

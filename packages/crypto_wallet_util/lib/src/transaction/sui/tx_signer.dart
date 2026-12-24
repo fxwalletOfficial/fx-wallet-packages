@@ -1,19 +1,11 @@
-import 'package:crypto_wallet_util/src/transaction/sui/tx_data.dart';
-import 'package:crypto_wallet_util/src/type/type.dart';
-import 'package:crypto_wallet_util/src/utils/utils.dart';
+import 'package:crypto_wallet_util/src/wallets/sui.dart';
 
-/// Require [SuiTxData] and wallet. 
-class SuiTxSigner extends TxSigner {
-  @override
-  final SuiTxData txData;
-  SuiTxSigner(WalletType wallet, this.txData) : super(wallet: wallet);
+import '../ed25519_transfer.dart';
+import 'tx_data.dart';
+
+class SuiTxSigner extends Ed25519TransferSigner<SuiTxData> {
+  SuiTxSigner(super.wallet, super.txData);
 
   @override
-  sign() {
-    txData.publickey = dynamicToString(wallet.publicKey);
-    txData.message = txData.messageToSign.transaction;
-    txData.signature = wallet.sign(txData.messageToSign.transaction);
-    txData.isSigned = true;
-    return txData;
-  }
+  bool get acceptsWallet => wallet is SuiCoin;
 }

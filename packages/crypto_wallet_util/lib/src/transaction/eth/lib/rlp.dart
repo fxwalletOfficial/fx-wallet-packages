@@ -83,8 +83,8 @@ Decoded _decode(Uint8List input) {
   if (firstByte <= 0xbf) {
     int llength = firstByte - 0xb6;
     int length = safeParseInt(hex.encode(input.sublist(1, llength)), 16);
+    if (length < 56 || length > input.length - llength) throw const FormatException('Invalid long RLP string length');
     Uint8List data = input.sublist(llength, length + llength);
-    if (data.length < length) throw FormatException('invalid RLP');
 
     return Decoded(data, input.sublist(length + llength));
   }
@@ -106,14 +106,9 @@ Decoded _decode(Uint8List input) {
   List<dynamic> decoded = <dynamic>[];
   int llength = firstByte - 0xf6;
   int length = safeParseInt(hex.encode(input.sublist(1, llength)), 16);
+  if (length < 56 || length > input.length - llength) throw const FormatException('Invalid long RLP list length');
   int totalLength = llength + length;
-  if (totalLength > input.length) {
-    throw FormatException('invalid rlp: total length is larger than the data');
-  }
-
   Uint8List innerRemainder = input.sublist(llength, totalLength);
-  if (innerRemainder.length == 0)
-    throw FormatException('invalid rlp, List has a invalid length');
 
   while (innerRemainder.length > 0) {
     Decoded d = _decode(innerRemainder);

@@ -1,24 +1,11 @@
-import 'package:crypto_wallet_util/src/transaction/filecoin/tx_data.dart';
-import 'package:crypto_wallet_util/src/type/tx_signer_type.dart';
-import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/wallets/fil.dart';
 
-/// Require [FilTxData] and wallet. 
-class FilTxSigner extends TxSigner {
-  @override
-  final FilTxData txData;
-  FilTxSigner(WalletType wallet, this.txData) : super(wallet: wallet);
+import '../account_transfer.dart';
+import 'tx_data.dart';
+
+class FilTxSigner extends AccountTransferSigner<FilTxData> {
+  FilTxSigner(super.wallet, super.txData);
 
   @override
-  FilTxData sign() {
-    txData.message = txData.to_sign;
-    txData.signature = wallet.sign(txData.to_sign);
-    txData.isSigned = true;
-    return txData;
-  }
-
-  @override
-  bool verify() {
-    if (!txData.isSigned) return false;
-    return wallet.verify(txData.signature, txData.to_sign);
-  }
+  bool get acceptsWallet => wallet is FileCoin && txData.acceptsNetwork(wallet as FileCoin);
 }

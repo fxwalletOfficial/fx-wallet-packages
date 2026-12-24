@@ -1,7 +1,7 @@
 /// Export chain config supported in this repository.
 export './type/chain_type.dart';
 export './type/default.dart';
-export './chain_configs.dart';
+export './chain_configs.dart' hide createWalletConfig;
 
 export './base58/alph.dart';
 

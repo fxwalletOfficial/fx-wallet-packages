@@ -194,11 +194,34 @@ void main() {
           throwsA(isA<ArgumentError>()));
     });
 
-    test('AbiUtil.encodeSingle with array size mismatch', () {
-      final array = [BigInt.from(1), BigInt.from(2)];
-      // This test might not throw as expected, so we'll just test that it encodes
-      final encoded = AbiUtil.encodeSingle('uint256[3]', array);
-      expect(encoded.length, 64); // 2 * 32 bytes (actual array size)
+    test('fixed arrays reject missing or extra elements without changing the input', () {
+      final array = [1, 2];
+      expect(() => AbiUtil.encodeSingle('uint256[3]', array), throwsArgumentError);
+      expect(() => AbiUtil.encodeSingle('uint256[3][]', [array]), throwsArgumentError);
+      expect(() => AbiUtil.encodeSingle('uint256[1]', array), throwsArgumentError);
+      expect(() => AbiUtil.rawEncode(['uint256', 'bool'], [1]), throwsArgumentError);
+      expect(array, [1, 2]);
+    });
+
+    test('V4 stops before hashing a short fixed array and accepts the complete ethers vector', () {
+      String order(String type, List values) => jsonEncode({
+        'types': {
+          'EIP712Domain': [{'name': 'name', 'type': 'string'}],
+          'Order': [{'name': 'indexes', 'type': type}],
+        },
+        'primaryType': 'Order',
+        'domain': {'name': 'Demo'},
+        'message': {'indexes': values},
+      });
+
+      String digest(String raw) => hex.encode(TypedDataUtil.hashMessage(jsonData: raw, version: TypedDataVersion.V4));
+      final raw = order('uint256[3]', [1, 2]);
+      expect(
+        () => digest(raw),
+        throwsA(isA<AbiArrayLengthError>().having((e) => e.expected, 'expected', 3).having((e) => e.actual, 'actual', 2)),
+      );
+      expect(() => digest(order('uint256[3][]', [[1, 2]])), throwsArgumentError);
+      expect(digest(order('uint256[3]', [1, 2, 3])), '0db964ba64a82b8e84ef652b3e7d1a5310029edd50eb998754500460dfe0ee3c');
     });
 
     test('AbiUtil.encodeSingle with unsupported type', () {
@@ -290,7 +313,13 @@ void main() {
       expect(encoded.length, 32);
     });
 
-    // Removed array test due to implementation issues
+    test('packed fixed arrays check each dimension before encoding', () {
+      expect(() => AbiUtil.solidityPack(['uint256[3]'], [[1, 2]]), throwsArgumentError);
+      expect(() => AbiUtil.solidityPack(['uint256[3][]'], [[[1, 2]]]), throwsArgumentError);
+      expect(AbiUtil.solidityPack(['uint256[3]'], [[1, 2, 3]]), AbiUtil.encodeSingle('uint256[3]', [1, 2, 3]));
+      expect(hex.encode(AbiUtil.solidityPack(['int8[2]'], [[-1, 1]])), '${'f' * 64}${'0' * 63}1');
+      expect(hex.encode(AbiUtil.solidityPack(['bytes3[1]'], [['0x110011']])), '110011'.padRight(64, '0'));
+    });
 
     test('AbiUtil.solidityHexValue with invalid uint width', () {
       expect(() => AbiUtil.solidityHexValue('uint7', BigInt.from(1), null),

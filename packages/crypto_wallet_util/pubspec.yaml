@@ -31,6 +31,7 @@ dependencies:
   sr25519: ^0.7.1
   ss58: ^1.1.2
   substrate_bip39: ^0.7.1
+  unorm_dart: ^0.3.3
   base32: ^2.2.0
   secp256k1_ecdsa: ^0.6.2
   buffer: ^1.2.3

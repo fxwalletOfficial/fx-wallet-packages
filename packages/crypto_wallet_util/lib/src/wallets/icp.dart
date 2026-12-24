@@ -6,6 +6,7 @@ import 'package:secp256k1_ecdsa/secp256k1.dart';
 import 'package:pointycastle/asn1.dart';
 
 import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/compact_signature.dart';
 import 'package:crypto_wallet_util/src/utils/utils.dart';
 import 'package:crypto_wallet_util/src/config/constants/constants.dart';
 import 'package:crypto_wallet_util/src/config/constants/icp_constants.dart';
@@ -70,10 +71,12 @@ class IcpCoin extends WalletType {
   }
 
   @override
-  String publicKeyToAddress(Uint8List publicKey) {
+  String publicKeyToAddress(Uint8List publicKey) => addressFromPrincipal(Principal.fromPublicKey(publicKey, icpWalletType));
+
+  String addressFromPrincipal(Principal principal) {
     final padding = asciiStringToByteArray("\x0Aaccount-id");
     final hash = getSha244Digest(Uint8List.fromList(
-        [...padding, ...principal!.bytes, ...subAccountFromID(0)]));
+        [...padding, ...principal.bytes, ...subAccountFromID(0)]));
 
     // Prepend the checksum of the hash and convert to a hex string
     final checksum = bigEndianCrc32(hash);
@@ -101,12 +104,7 @@ class IcpCoin extends WalletType {
       case IcpWalletType.stoic:
         return ED25519.verify(publicKey, signature, message);
       default:
-        final compressedPubKey =
-            EcdaSignature.privateKeyToPublicKey(privateKey).toStr();
-        final signedMessage =
-            Signature.fromCompactBytes(signature.toUint8List());
-        final pubKey = PublicKey.fromHex(compressedPubKey);
-        return pubKey.verify(signedMessage, message.toUint8List());
+        return verifyCompactSignature(publicKey, signature, message, withRecovery: false);
     }
   }
 
