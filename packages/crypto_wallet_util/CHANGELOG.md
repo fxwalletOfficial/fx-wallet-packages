@@ -4,8 +4,9 @@
 ### Fixed
 
 - SOL now checks the blockhash of each message and exports signatures only while the signed request is unchanged. Use `SolTxSigner.sign()` from `package:crypto_wallet_util/transaction.dart` instead of setting signature fields manually. Encoded keys must decode to 32 bytes. Instruction bytes must be in 0–255, with strings accepted only as decimal integers.
-- `ScpTxData.toBroadcast()` now returns an independent copy of the verified transaction on each call.
-- ICP Ledger transfers now verify the original request, wallet type and signature. `IcpTxData.toBroadcast()` returns the raw public key and `isStoic` and throws `StateError` for unsigned or modified transactions. See [ICP transfer checks](test/issue_110_icp.md).
+- For SC, build with `ScTxData.fromUnsigned` or sign the result of `await restored.rebuild(builder)` after restoring unsigned JSON. SCP rechecks restored digests against the transaction. Both reject unsigned or modified exports with an empty map. `ScpTxData.toBroadcast()` returns an independent copy on each successful call.
+- **Migration for APT, ALGO, SUI, NEAR, FIL and ICP**. `toBroadcast()` throws `StateError` for unsigned or modified transactions. Check `signer.checkTxData()` before signing and `signer.verify()` before export. If the transaction changes, confirm and sign it again. Restoring JSON alone does not restore the verified signature state. See [APT, ALGO and SUI](test/issue_110_account_transfers.md) and [NEAR and FIL](test/issue_110_near_fil.md).
+- ICP Ledger transfers verify the original request, wallet type and signature. Equivalent orderings of the six Candid type definitions are accepted. The signing message must match the original argument bytes. `IcpTxData.toBroadcast()` returns the raw public key and `isStoic`. See [ICP transfer checks](test/issue_110_icp.md).
 - ALPH signing checks the transaction ID against the unsigned bytes. KAS and KLS recompute input digests when given a `KasTransfer` and commit signatures only after all inputs pass verification. See [transfer checks and limits](test/issue_110_transfers.md).
 - EIP-712 V4 rejects non-boolean elements in `bool` arrays and values wider than the declared `bytesN` array element size before signing.
 - CKB accepts short, legacy full and Bech32m full addresses on the selected network. LTC Taproot uses the configured network prefix.

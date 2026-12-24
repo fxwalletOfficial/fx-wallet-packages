@@ -11,6 +11,9 @@ void _check(bool valid) {
   if (!valid) throw const FormatException('Invalid NEAR transfer');
 }
 
+// The supported FT registration attaches exactly 0.00125 NEAR, in canonical decimal yoctoNEAR.
+const _ftRegistrationDepositYoctoNear = '1250000000000000000000';
+
 BigInt _amount(String value) {
   _check(RegExp(r'^[0-9]{1,39}$').hasMatch(value));
   final amount = BigInt.parse(value);
@@ -76,7 +79,7 @@ AccountTransfer decodeNearTransfer(Transaction tx, String hash) {
     if (call.methodName == 'storage_deposit') {
       // Only the existing FT registration may precede a transfer to that same account.
       _check(index == 0 && tx.actions.length == 2 && fields.length == 1);
-      _check(call.deposit == '1250000000000000000000' && fields['account_id'] is String);
+      _check(call.deposit == _ftRegistrationDepositYoctoNear && fields['account_id'] is String);
       storageAccount = fields['account_id'];
       storageDeposit = deposit;
       continue;

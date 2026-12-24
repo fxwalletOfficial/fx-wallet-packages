@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:blockchain_utils/cbor/cbor.dart';
+import 'package:blockchain_utils/layout/byte/byte_handler.dart';
 import 'package:blockchain_utils/layout/constant/constant.dart';
 import 'package:blockchain_utils/utils/binary/utils.dart';
 import 'package:convert/convert.dart';
@@ -11,14 +12,8 @@ import 'package:crypto_wallet_util/src/wallets/icp.dart';
 
 import '../ed25519_transfer.dart';
 
-// The existing Ledger transfer endpoint encodes exactly one Candid TransferArgs record.
-// Type table: blob, Tokens, opt blob, TimeStamp, opt TimeStamp, TransferArgs.
-// The fields are in Candid field-id order. Require the schema before reading any amounts.
-const _transferSchema = '4449444c06' // DIDL, six types
-    '6d7b6c01e0a9b302786e006c01d6f68e8001786e03' // blob, Tokens and optional fields
-    '6c06fbca0100c6fcb60201ba89e5c20478' // record: to, fee, memo
-    'a2de94eb060282f3f3910c04d8a38ca80d01' // from_subaccount, created_at_time, amount
-    '0105'; // one argument of type 5
+part 'ledger_transfer_args.dart';
+
 const _ledger = '00000000000000020101'; // ryjl3-tyaaa-aaaaa-aaaba-cai
 
 void _require(bool condition) {
@@ -26,17 +21,8 @@ void _require(bool condition) {
 }
 
 AccountTransfer _transferArgs(List<int> arg, List<int> sender) {
-  const start = _transferSchema.length ~/ 2;
-  _require(arg.length == start + 59 && hex.encode(arg.sublist(0, start)) == _transferSchema);
-  // to (vec nat8), fee, memo, from_subaccount, created_at_time, amount.
-  final values = arg.sublist(start);
-  _require(values.first == 32);
-  final recipient = Uint8List.fromList(values.sublist(1, 33));
+  final (:recipient, :fee, :amount) = _LedgerArgsReader(arg).read();
   _require(ByteData.sublistView(recipient).getUint32(0) == getCrc32(recipient.sublist(4)));
-  final fee = decodeBigInt(values.sublist(33, 41));
-  // The existing order has a zero nat64 memo and two absent optional fields.
-  _require(values.getRange(41, 51).every((byte) => byte == 0));
-  final amount = decodeBigInt(values.sublist(51));
   _require(amount > BigInt.zero && fee > BigInt.zero);
   return AccountTransfer(
     sender: IcpCoin().addressFromPrincipal(Principal(Uint8List.fromList(sender))),

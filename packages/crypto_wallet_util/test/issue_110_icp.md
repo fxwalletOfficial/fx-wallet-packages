@@ -17,6 +17,8 @@
 
 ## 验证与边界
 
-- SDK 的 `transaction/icp_test.dart` 使用独立的 DFINITY Candid 和 Agent 合成向量，覆盖原文、待签数据、钱包归属、签名格式与签后改写。只支持现有建单服务编码的 TransferArgs，不扩展其他合约调用。
+- SDK 的 `transaction/icp_test.dart` 使用独立的 DFINITY Candid 和 Agent 合成向量，覆盖原文、待签数据、钱包归属、签名格式与签后改写。Plug 和 Stoic 都覆盖了类型表换序以及原待签消息失效的情况。
+- 参数解析仅支持现有 Ledger `transfer` 的单个 [Candid DIDL](https://github.com/dfinity/candid/blob/master/spec/Candid.md#binary-format) 参数。类型表包含 `blob`、`Tokens`、`opt blob`、`TimeStamp`、`opt TimeStamp` 和 `TransferArgs` 六项。定义可以换序，引用须指向正确类型，记录字段 ID 必须严格递增。额外定义、其他调用和尾随数据均拒绝。
+- 类型表换序后，同一笔转账的收款账户、金额与手续费相同，但请求 ID 会改变。SDK 始终用原始 `arg` 字节核对待签消息，不重排或重新编码参数。
 - App 覆盖余额刷新、普通与全额确认、有效小数、钱包切换、鉴权期间订单变化、异常签名回包及错误提示。仅使用测试钱包和模拟数据。
 - 余额、Pending 状态及请求时效依赖外部服务。服务端组装请求时必须保留签名覆盖的 `ingress_expiry`。如果重新计算得到不同值，原签名无法用于新请求。此次验证止于生成提交参数，未验证线上广播或链上执行。

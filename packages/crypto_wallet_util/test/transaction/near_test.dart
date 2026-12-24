@@ -47,6 +47,23 @@ void main() async {
     });
   }
 
+  test('NEAR only allows the current FT registration deposit even with matching Borsh hashes', () {
+    // SHA-256 of independently encoded Borsh V0 transactions, one yoctoNEAR either side of the allowed deposit.
+    for (final (deposit, hash) in [
+      ('1249999999999999999999', 'f3c7943fcb9ca9e598ccee7f10dafb2b4ad6bb5fdbaae88fc1d30ce9843dbb94'),
+      ('1250000000000000000001', 'e67df135060f755c5e4b6c1f36c339a823c5bbeb620440413fe0ac5d7ed5299c'),
+      ('01250000000000000000000', samples['storage']['hash'] as String),
+    ]) {
+      final tx = data('storage')..hash = hash;
+      tx.transaction.actions.first.functionCall!.deposit = deposit;
+      final signer = NearTxSigner(wallet, tx);
+      expect(signer.checkTxData(), isFalse, reason: deposit);
+      expect(signer.sign, throwsFormatException);
+      expect(tx.isSigned, isFalse);
+      expect(tx.toBroadcast, throwsStateError);
+    }
+  });
+
   for (final name in ['badStorage', 'badDeposit', 'duplicateRecipient', 'badMethod', 'extra', 'invalidHash']) {
     test('NEAR rejects $name before writing a signature', () {
       final tx = data(name);
