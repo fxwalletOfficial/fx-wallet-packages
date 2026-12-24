@@ -1,4 +1,5 @@
 import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/chain_name.dart';
 
 /// Keep the fallback derivation settings even when the address validator recognizes the chain.
 class DefaultChain extends ConfChain {
@@ -10,7 +11,7 @@ class DefaultChain extends ConfChain {
         );
 
   static WalletSetting _setting(String? requestedName, {required bool testnet}) {
-    final name = requestedName?.toLowerCase();
+    final name = requestedName == null ? null : canonicalChainName(requestedName);
     // Mixed-case CKB and LTC Taproot settings historically derived accounts on BTC_PATH.
     if (name == 'ltc') {
       final chain = LTCChain();
@@ -46,13 +47,15 @@ class DefaultChain extends ConfChain {
       return setting;
     }
 
-    if (name == 'kas' || name == 'kls') {
-      // Short names historically have an empty prefix and BTC_PATH for mnemonic derivation.
-      final prefix = name == 'kas' ? KAS_PREFIX : KLS_PREFIX;
+    if (name == KAS_CHAIN_NAME || name == KLS_CHAIN_NAME) {
+      // Only short aliases had a private key prefix. Mixed-case full names must keep
+      // the legacy empty prefix on reimport, even though validation knows the chain.
+      final prefix = name == KAS_CHAIN_NAME ? KAS_PREFIX : KLS_PREFIX;
+      final shortAlias = requestedName?.toLowerCase() != name;
       late final WalletSetting setting;
       setting = WalletSetting(
         bip44Path: BTC_PATH,
-        privateKeyPrefix: prefix,
+        privateKeyPrefix: shortAlias ? prefix : null,
         addressValidator: (address) => AddressUtils.checkKasAddress(address, setting.prefix.isEmpty ? prefix : setting.prefix),
       );
       return setting;

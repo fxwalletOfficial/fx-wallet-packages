@@ -1,3 +1,4 @@
+import 'package:crypto_wallet_util/src/config/chain/chain_name.dart';
 import 'package:crypto_wallet_util/src/config/chain/chains.dart';
 import 'package:crypto_wallet_util/src/type/wallet_type.dart' show WalletSetting;
 import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show Bip32Type, NetworkType;
@@ -84,12 +85,13 @@ NetworkType? _copyNetwork(NetworkType? source) {
 
 /// Obtain chain configuration through unique index [name].
 ConfChain getChainConfig(String name) {
-  if (name == 'kaspa') return KASChain();
-  if (name == 'karlsen') return KLSChain();
-  if (name == 'scp') return SCPChain();
-  if (BTCB2Chain.matchesName(name)) return BTCB2Chain();
+  final lookup = historicalChainName(name);
+  if (lookup == KAS_CHAIN_NAME) return KASChain();
+  if (lookup == KLS_CHAIN_NAME) return KLSChain();
+  if (lookup == 'scp') return SCPChain();
+  if (lookup == BTCB2_CHAIN_NAME) return BTCB2Chain();
   for (final chainConfig in chainConfigs) {
-    if (chainConfig.name == name) {
+    if (chainConfig.name == lookup) {
       return _walletConfig(chainConfig);
     }
   }
