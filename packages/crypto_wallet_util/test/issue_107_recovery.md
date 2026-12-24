@@ -11,6 +11,7 @@
 - LTC Taproot 仍通过 `LtcCoin.fromMnemonic(mnemonic, savedSetting, true)` 恢复，核对保存的原地址后才可使用。通用的 `ltc` 入口生成普通地址。两个旧版本中大写配置生成普通地址时报错，但 Taproot 能得到有效的主网地址，因此大写配置也必须保留旧路径。
 - CKB 恢复只派生一次。在相同网络、标准单签锁和相同公钥下，分别生成短地址、新全地址和旧版 type 全地址。仅返回与本地记录逐字相同的格式。不同的锁脚本即使参数相同也拒绝。仅有地址格式校验通过，不能证明持有该账户。
 - 通过链名或路径获取 CKB、LTC、FIL 配置时，每次返回独立配置。修改另一个钱包的网络不影响原钱包、后续恢复或默认校验。显式传入的 `walletSetting` 仍由调用方持有，需要独立切网的两个钱包不能共用同一个可变对象。
+- 通过 `getMnemonicWallet`、`restoreLegacyMnemonicWallet` 和 `getPrivateKeyWallet` 使用内置默认配置时，每次导入都有独立的设置和网络参数。公开的 `chainConfigs` 和部分查询结果仍可能共享对象。需要独立配置时可直接用对应链的构造函数，例如 `BTCChain().testnet`。自定义注册项和显式传入的设置保留原有优先级。
 
 ## 对照方法
 

@@ -1,4 +1,5 @@
 import 'package:blockchain_utils/blockchain_utils.dart' show Bip39Mnemonic, Bip39MnemonicValidator;
+import 'package:crypto_wallet_util/src/config/chain/chain_configs.dart' show createWalletConfig;
 import 'package:crypto_wallet_util/src/config/config.dart';
 import 'package:crypto_wallet_util/src/type/type.dart';
 import 'package:crypto_wallet_util/src/utils/bip39/bip39.dart';
@@ -60,8 +61,8 @@ Future<WalletType> getMnemonicWallet(
   final normalized = unicode.nfkd(mnemonic);
   // SOL's old fallback was invalid. Default DOT uses sr25519 and never consults the BIP44 path.
   if (!standard && walletSetting == null && coin != name && wallet != Wallet.SOL && wallet != Wallet.DOT) {
-    final old = getChainConfig(coin).mainnet;
-    final setting = getChainConfig(name).mainnet;
+    final old = createWalletConfig(coin).mainnet;
+    final setting = createWalletConfig(name).mainnet;
     if (old.bip44Path != setting.bip44Path || old.prefix != setting.prefix) {
       throw ArgumentError('Ambiguous historical chain name. Choose standard import or verify the original account.');
     }
@@ -90,7 +91,7 @@ Future<WalletType> restoreLegacyMnemonicWallet(
 }) async {
   if (expectedAddress.isEmpty) throw ArgumentError('Missing original address');
   if (getWallet(coin) == Wallet.CKB) {
-    return CkbCoin.restoreMnemonic(mnemonic, walletSetting ?? getChainConfig(coin).mainnet, expectedAddress);
+    return CkbCoin.restoreMnemonic(mnemonic, walletSetting ?? createWalletConfig(coin).mainnet, expectedAddress);
   }
   final wallet = await _deriveMnemonicWallet(coin, mnemonic, walletSetting);
   if (wallet.address != expectedAddress) throw StateError('Restored account does not match the original address');
@@ -99,7 +100,7 @@ Future<WalletType> restoreLegacyMnemonicWallet(
 
 Future<WalletType> _deriveMnemonicWallet(String coin, String mnemonic, WalletSetting? walletSetting) {
   final wallet = getWallet(coin);
-  final setting = walletSetting ?? getChainConfig(coin).mainnet;
+  final setting = walletSetting ?? createWalletConfig(coin).mainnet;
   switch (wallet) {
     case Wallet.NONE:
       throw Exception('Unsupported chain');
@@ -166,7 +167,7 @@ WalletType getPrivateKeyWallet(
   WalletSetting? walletSetting,
 }) {
   final wallet = getWallet(coin);
-  // Keep explicit settings by reference. A private key import must not mutate the shared chain defaults.
+  // Historically these imports use built-ins even if the public registry contains a custom entry with the same name.
   final setting = walletSetting ??
       switch (wallet) {
         Wallet.BTC => BTCChain().mainnet,
@@ -178,7 +179,7 @@ WalletType getPrivateKeyWallet(
         Wallet.SOL when coin == 'sol' => SOLChain().mainnet,
         Wallet.TRX when coin == 'trx' => TRXChain().mainnet,
         Wallet.XRP when coin == 'xrp' => XRPChain().mainnet,
-        _ => getChainConfig(coin).mainnet,
+        _ => createWalletConfig(coin).mainnet,
       };
   switch (wallet) {
     case Wallet.NONE:

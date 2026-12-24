@@ -1,7 +1,9 @@
 import 'package:crypto_wallet_util/src/config/chain/chains.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart' show WalletSetting;
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show Bip32Type, NetworkType;
 
-/// Chain config list supported in this repository.
-final List<ConfChain> chainConfigs = [
+// Keep the registration order. Several chains share a path and the first match wins.
+final _builtIns = <ConfChain>{
   // btc type address
   LTCChain(),
   DOGEChain(),
@@ -42,7 +44,43 @@ final List<ConfChain> chainConfigs = [
   ALGOChain(),
   // none type
   DefaultChain(),
-];
+};
+
+/// Chain config list supported in this repository.
+final List<ConfChain> chainConfigs = _builtIns.toList();
+
+/// Snapshot the effective defaults at import time, including caller-configured networks.
+ConfChain createWalletConfig(String name) {
+  final config = getChainConfig(name);
+  // Keep custom registrations by reference. Fresh fallback validators capture their own setting.
+  if (!_builtIns.contains(config)) return config;
+  return ConfChain(name: config.name, mainnet: _copySetting(config.mainnet), testnet: _copySetting(config.testnet));
+}
+
+WalletSetting _copySetting(WalletSetting source) => WalletSetting(
+  bip44Path: source.bip44Path,
+  prefix: source.prefix,
+  addressType: source.addressType,
+  networkType: _copyNetwork(source.networkType),
+  bech32Length: source.bech32Length,
+  regExp: source.regExp,
+  addressValidator: source.addressValidator,
+  privateKeyPrefix: source.privateKeyPrefix,
+  privateKeyNetwork: _copyNetwork(source.privateKeyNetwork),
+);
+
+NetworkType? _copyNetwork(NetworkType? source) {
+  if (source == null) return null;
+  return NetworkType(
+    messagePrefix: source.messagePrefix,
+    bech32: source.bech32,
+    prefix: source.prefix,
+    bip32: Bip32Type(public: source.bip32.public, private: source.bip32.private),
+    pubKeyHash: source.pubKeyHash,
+    scriptHash: source.scriptHash,
+    wif: source.wif,
+  );
+}
 
 /// Obtain chain configuration through unique index [name].
 ConfChain getChainConfig(String name) {

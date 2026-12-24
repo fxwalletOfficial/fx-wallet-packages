@@ -3,6 +3,7 @@
 ## [Unreleased]
 ### Fixed
 
+- Wallet imports now isolate built-in defaults, including nested network parameters. Explicit settings remain live references.
 - SOL now checks the blockhash of each message and exports signatures only while the signed request is unchanged. Use `SolTxSigner.sign()` from `package:crypto_wallet_util/transaction.dart` instead of setting signature fields manually. Encoded keys must decode to 32 bytes. Instruction bytes must be in 0–255, with strings accepted only as decimal integers.
 - `ScpTxData.toBroadcast()` now returns an independent copy of the verified transaction on each call.
 - ICP Ledger transfers now verify the original request, wallet type and signature. `IcpTxData.toBroadcast()` returns the raw public key and `isStoic` and throws `StateError` for unsigned or modified transactions. See [ICP transfer checks](test/issue_110_icp.md).
