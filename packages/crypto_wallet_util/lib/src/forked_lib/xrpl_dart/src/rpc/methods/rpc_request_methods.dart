@@ -40,6 +40,5 @@ export 'submit_only.dart';
 export 'transaction_entry.dart';
 export 'tx.dart';
 export '../core/xrp_request_params.dart';
-export 'rpc_request_methods.dart';
 export 'subscribe.dart';
 export 'unsubscribe.dart';

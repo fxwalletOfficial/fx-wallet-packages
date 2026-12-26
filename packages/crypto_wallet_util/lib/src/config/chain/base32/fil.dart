@@ -1,4 +1,7 @@
-import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/type/chain_type.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/address.dart';
 
 /// Filecoin settings retain their original network when a prefix override is cleared.
 class FILChain extends ConfChain {

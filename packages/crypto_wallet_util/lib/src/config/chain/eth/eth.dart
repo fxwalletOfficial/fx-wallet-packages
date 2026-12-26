@@ -1,4 +1,7 @@
-import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/type/chain_type.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/address.dart';
 
 /// Provide default config for **eth**, address type is [AddressType.ETH], bip44 path is [ETH_PATH].  
 /// Testnet and mainnet share the same setting. Use **HDWallet** to to instantiate wallet.

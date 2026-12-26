@@ -1,5 +1,11 @@
+/// @docImport 'package:crypto_wallet_util/src/wallets/sol.dart';
+library;
+
 import 'package:bs58check/bs58check.dart' show base58;
-import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/type/chain_type.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/address.dart';
 
 /// Provide default config for **sol**, address type is [AddressType.REGULAR], bip44 path is [SOL_PATH].  
 /// Testnet and mainnet share the same setting. Use [mainnet] to instantiate [SolCoin].
