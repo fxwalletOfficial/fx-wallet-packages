@@ -1,9 +1,36 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto_wallet_util/src/type/tx_data_type.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/ed25519.dart';
 import 'package:crypto_wallet_util/src/utils/hex.dart';
 import 'package:crypto_wallet_util/src/wallets/sc.dart';
+
+/// SC and SCP share the validation order, but own different wire formats and signature slots.
+abstract class ScSigningData extends TxData {
+  final List<String> toSign;
+  ScSigningData(List<String> digests) : toSign = List.of(digests);
+
+  Map<String, dynamic> get transaction;
+  void validateForSigning(Uint8List publicKey);
+  void applySignatures(Uint8List publicKey, List<Uint8List> signatures);
+}
+
+T signScTransaction<T extends ScSigningData>(WalletType wallet, T data, String chain) {
+  if (wallet is! SiaCoin) throw ArgumentError('$chain signing requires a SiaCoin wallet');
+  final key = wallet.publicKey;
+  data.validateForSigning(key);
+  data.applySignatures(key, signScDigests(wallet, data.toSign));
+  return data;
+}
+
+/// Revalidate after signing and verify every slot before staging any writes.
+Map<String, dynamic> prepareScSignatureUpdate(ScSigningData data, Uint8List publicKey, List<Uint8List> signatures) {
+  data.validateForSigning(publicKey);
+  checkScSignatures(publicKey, data.toSign, signatures);
+  return copyScTransaction(data.transaction);
+}
 
 bool isScDigest(String digest) => isHexString(complete0xHex(digest), length: 32);
 

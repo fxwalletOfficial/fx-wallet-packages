@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Cosmos and XRP now share transaction preparation and verified signature attachment between local and external signing. See [signing requests](test/issue_132_signing.md) for examples and stricter amount checks. SC and SCP retain their existing signing APIs and wire formats.
 - Chain settings and address checks now import their dependencies directly. Removed a redundant XRPL RPC self-export. The seven public entry points are unchanged.
 - Local SOL signing and verification with `SolTxSigner` and `SolTxSignerV2` now require a `SolCoin`. Use `SolanaTransaction.addSignature()` for externally produced signatures. Both entry points validate the message before asking the wallet to sign, including the optional initialization message in the legacy flow.
 - Use `AlphTxSigner.forTransfer` and `KasTxSigner.forTransfer` with independently confirmed payment details for ALPH, KAS and KLS. The original constructors remain available. Without payment context, ALPH checks the transaction ID and KAS/KLS rely on supplied input digests. Both KAS/KLS paths reject changes to the transaction during signing.
@@ -16,6 +17,8 @@
 
 ### Fixed
 
+- One-shot and streaming BLAKE2b return the requested digest length. HNS uses the same unkeyed implementation in wallet and HD address derivation.
+- Cosmos bank transfers reject fractional base units. XRP signing rejects fractional drops and issued amounts that would change during serialization.
 - XRPL transaction round trips now preserve `LPTokenIn` for AMM withdrawals, `MinAccountCreateAmount` for bridge creation, and distinct signer and reward accounts for both cross-chain attestations.
 - Wallet selection, private key imports and address validation now recognize mixed-case Kaspa and Karlsen names. Historical mnemonic recovery still uses the original spelling.
 - Wallet imports now isolate built-in defaults, including nested network parameters. Explicit settings remain live references.

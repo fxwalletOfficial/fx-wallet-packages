@@ -96,6 +96,15 @@ void main() async {
         signer.sign();
 
         expect(signer.verify(), isTrue);
+        final external = await builder.build(unsignedTx);
+        final signatures = [for (final digest in external.toSign) base64.decode(wallet.sign(digest))];
+        external.applySignatures(wallet.publicKey, signatures);
+        expect(external.toSign, [expectedDigest]);
+        expect(external.toBroadcast(), txData.toBroadcast());
+        expect(external.transaction['siacoinOutputs'], txData.transaction['siacoinOutputs']);
+        expect(() => external.applySignatures(wallet.publicKey, signatures), throwsStateError);
+        expect(signer.sign, throwsStateError);
+        expect(external.toBroadcast(), txData.toBroadcast());
 
         // Signature is written into satisfiedPolicy.signatures as hex
         final sigs =

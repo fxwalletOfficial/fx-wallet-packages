@@ -1,9 +1,13 @@
 import 'dart:typed_data';
 
+import 'package:crypto_wallet_util/src/utils/blake2b.dart' as shared;
+
 import '../utils/constants/constants.dart';
 
 class Blake2b {
   static Uint8List digest(Uint8List data, size, {key}) {
+    if (key == null || (key is Uint8List && key.isEmpty)) return shared.Blake2b.getBlake2bHash(data, size: size);
+
     final item = Blake2bItem();
 
     _init(size: size, item: item, key: key);

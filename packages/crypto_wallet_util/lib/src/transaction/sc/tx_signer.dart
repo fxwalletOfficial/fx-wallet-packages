@@ -14,14 +14,7 @@ class ScTxSigner extends TxSigner {
   ScTxSigner(WalletType wallet, this.txData) : super(wallet: wallet);
 
   @override
-  ScTxData sign() {
-    final signer = wallet;
-    if (signer is! SiaCoin) throw ArgumentError('SC signing requires a SiaCoin wallet');
-    final key = signer.publicKey;
-    txData.validateForSigning(key);
-    txData.applySignatures(key, signScDigests(signer, txData.toSign));
-    return txData;
-  }
+  ScTxData sign() => signScTransaction(wallet, txData, 'SC');
 
   @override
   bool verify() {
