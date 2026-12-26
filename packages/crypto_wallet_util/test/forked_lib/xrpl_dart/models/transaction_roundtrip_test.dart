@@ -19,14 +19,27 @@ void _expectRoundTrip(Map<String, dynamic> fields) {
 }
 
 void main() {
-  test('AMMWithdraw preserves the full LPTokenIn without LPTokenOut', () {
-    _expectRoundTrip({
-      'TransactionType': 'AMMWithdraw',
-      'Asset': {'Currency': 'XRP'},
-      'Asset2': {'Currency': 'USD', 'Issuer': 'rIssuer'},
-      'Amount': '100',
-      'LPTokenIn': {'Currency': '03AABBCCDDEEFF00112233445566778899AABBCC', 'Issuer': 'rPool', 'Value': '12.345'},
-    });
+  const withdrawal = {
+    'TransactionType': 'AMMWithdraw',
+    'Account': 'rHolder',
+    'SigningPubKey': '',
+    'Asset': {'Currency': 'XRP'},
+    'Asset2': {'Currency': 'USD', 'Issuer': 'rIssuer'},
+    'LPTokenIn': {'Currency': '03AABBCCDDEEFF00112233445566778899AABBCC', 'Issuer': 'rPool', 'Value': '12.345'},
+  };
+
+  test('AMMWithdraw tfLPToken preserves LPTokenIn without Amount', () {
+    _expectRoundTrip({...withdrawal, 'Flags': 0x00010000});
+    _expectRoundTrip({...withdrawal, 'Flags': 0x80010000});
+  });
+
+  test('AMMWithdraw tfOneAssetLPToken preserves both Amount and LPTokenIn', () {
+    _expectRoundTrip({...withdrawal, 'Flags': 0x00200000, 'Amount': '100'});
+  });
+
+  test('AMMWithdraw tfOneAssetLPToken still requires Amount', () {
+    final transaction = XRPTransaction.fromXrpl({...withdrawal, 'Flags': 0x00200000});
+    expect(transaction.toXrpl, throwsArgumentError);
   });
 
   test('XChainCreateBridge preserves the bridge and MinAccountCreateAmount', () {

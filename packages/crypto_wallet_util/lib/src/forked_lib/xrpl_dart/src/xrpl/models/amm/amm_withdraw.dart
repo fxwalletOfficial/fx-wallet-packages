@@ -120,13 +120,25 @@ class AMMWithdraw extends XRPTransaction {
     };
   }
 
+  bool get _isLpTokenMode {
+    const typeFlagMask = 0x00ff0000;
+    final int bits = switch (flags) {
+      int value => value,
+      FlagsInterface flag => flag.id,
+      List<int> values => values.fold(0, (bits, value) => bits | value),
+      List<FlagsInterface> values => values.fold(0, (bits, flag) => bits | flag.id),
+      _ => 0,
+    };
+    return (bits & typeFlagMask) == AMMWithdrawFlag.tfLpToken.id;
+  }
+
   @override
   String? get validate {
     if (amount2 != null && amount == null) {
       return "Must set amount with amount2";
     } else if (ePrice != null && amount == null) {
       return "Must set amount with ePrice";
-    } else if (lpTokenIn != null && amount == null) {
+    } else if (lpTokenIn != null && amount == null && !_isLpTokenMode) {
       return "Must set at least lpTokenIn or amount";
     }
     return super.validate;
