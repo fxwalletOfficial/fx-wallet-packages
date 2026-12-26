@@ -1,5 +1,13 @@
-import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/btc/bch.dart';
+import 'package:crypto_wallet_util/src/config/chain/btc/btc.dart';
+import 'package:crypto_wallet_util/src/config/chain/btc/doge.dart';
+import 'package:crypto_wallet_util/src/config/chain/btc/ltc.dart';
+import 'package:crypto_wallet_util/src/config/chain/chain_configs.dart';
 import 'package:crypto_wallet_util/src/config/chain/chain_name.dart';
+import 'package:crypto_wallet_util/src/config/chain/type/chain_type.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/address.dart';
 
 /// Keep the fallback derivation settings even when the address validator recognizes the chain.
 class DefaultChain extends ConfChain {
@@ -77,7 +85,7 @@ class DefaultChain extends ConfChain {
   }
 
   static bool Function(String)? _addressValidator(String? name, {required bool testnet}) {
-    if (!const {'sol', 'trx', 'xrp'}.contains(name)) return null;
+    if (!const {'sol', 'trx', 'xrp', 'nano'}.contains(name)) return null;
 
     return (address) {
       for (final chain in chainConfigs) {

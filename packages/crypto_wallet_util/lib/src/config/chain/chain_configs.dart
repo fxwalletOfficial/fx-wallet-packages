@@ -43,6 +43,7 @@ final _builtIns = <ConfChain>{
   XRPChain(),
   ICPChain(),
   ALGOChain(),
+  NANOChain(),
   // none type
   DefaultChain(),
 };

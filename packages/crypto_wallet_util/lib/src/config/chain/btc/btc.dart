@@ -1,5 +1,9 @@
-import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/type/chain_type.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
 import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/address.dart';
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show Bip32Type, NetworkType;
 
 /// Provide default config for **btc**, address type is [AddressType.BTC], bip44 path is [BTC_PATH].
 /// Testnet uses distinct version bytes, WIF, and bech32 HRP from mainnet. Use [HDWallet] to instantiate wallet.

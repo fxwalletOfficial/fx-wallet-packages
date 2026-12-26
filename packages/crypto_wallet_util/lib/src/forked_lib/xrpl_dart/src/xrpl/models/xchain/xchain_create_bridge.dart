@@ -10,7 +10,7 @@ class XChainCreateBridge extends XRPTransaction {
   XChainCreateBridge.fromJson(super.json)
       : xchainBridge = XChainBridge.fromJson(json["xchain_bridge"]),
         signatureReward = parseBigInt(json["signature_reward"])!,
-        minAccountCreateAmount = parseBigInt(json["minAccountCreateAmount"]),
+        minAccountCreateAmount = parseBigInt(json["min_account_create_amount"] ?? json["minAccountCreateAmount"]),
         super.json();
 
   /// The bridge (door accounts and assets) to create. This field is required.

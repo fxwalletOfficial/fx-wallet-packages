@@ -3,13 +3,15 @@ import 'dart:typed_data';
 
 import 'package:bs58check/bs58check.dart';
 import 'package:crypto/crypto.dart';
+import 'package:crypto_wallet_util/src/config/chain/btc/btc.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart' as bitcoin;
 import 'package:crypto_wallet_util/src/transaction/ckb/lib/data_type.dart' as ckb;
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
 import 'package:crypto_wallet_util/src/utils/bech32/bech32.dart';
-
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show NetworkType;
 import 'package:crypto_wallet_util/src/utils/utils.dart';
-import 'package:crypto_wallet_util/src/forked_lib/bitcoin_flutter/bitcoin_flutter.dart'
-    as bitcoin;
-import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/wallets/kas.dart' show KAS_DECODE, KLS_DECODE, checksumToArray, polymod;
 
 /// Supported address types in this repository.
 enum AddressType {
@@ -247,6 +249,38 @@ class AddressUtils {
     final dataCheckSum = sha512data.sublist(sha512data.length - 4);
     if (checkSum.toStr() != dataCheckSum.toStr()) return false;
 
+    return true;
+  }
+
+  /// Check a Nano (XNO) address: `nano_` or legacy `xrb_` prefix, 60 base32
+  /// characters and the 5-byte BLAKE2b checksum of the public key.
+  static bool checkNanoAddress(String address) {
+    if (!RegExp(NANO_ADDRESS_REG).hasMatch(address)) return false;
+    const alphabet = '13456789abcdefghijkmnopqrstuwxyz';
+    final body = address.substring(address.indexOf('_') + 1);
+    final bits = <int>[];
+    for (final char in body.split('')) {
+      final value = alphabet.indexOf(char);
+      if (value < 0) return false;
+      for (var shift = 4; shift >= 0; shift--) {
+        bits.add((value >> shift) & 1);
+      }
+    }
+    // 4 zero bits, the 32-byte public key, then the 5-byte checksum.
+    final publicKey = Uint8List(32);
+    for (var i = 0; i < 32; i++) {
+      for (var j = 0; j < 8; j++) {
+        publicKey[i] = (publicKey[i] << 1) | bits[4 + i * 8 + j];
+      }
+    }
+    final checksum = Blake2b.getBlake2bHash(publicKey, size: 5);
+    for (var i = 0; i < 5; i++) {
+      var byte = 0;
+      for (var j = 0; j < 8; j++) {
+        byte = (byte << 1) | bits[260 + i * 8 + j];
+      }
+      if (byte != checksum[4 - i]) return false;
+    }
     return true;
   }
 }
