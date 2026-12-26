@@ -6,16 +6,15 @@ import 'package:convert/convert.dart' show hex;
 import 'package:crypto_wallet_util/src/transaction/sc/sc_lib.dart';
 import 'package:crypto_wallet_util/src/transaction/sc/sc_wasm_bridge.dart';
 import 'package:crypto_wallet_util/src/transaction/sc/signing.dart';
-import 'package:crypto_wallet_util/src/type/tx_data_type.dart';
 import 'package:crypto_wallet_util/src/wallets/sc.dart';
 
 /// Holds the assembled SC transaction plus its signing digests.
-class ScTxData extends TxData {
+class ScTxData extends ScSigningData {
   static final _zeroParentId = '00' * 32;
 
   Map<String, dynamic> _transaction;
+  @override
   Map<String, dynamic> get transaction => _transaction;
-  final List<String> toSign;
 
   // Only the local bridge can establish this binding. JSON cannot supply it.
   String? _prepared;
@@ -23,7 +22,7 @@ class ScTxData extends TxData {
 
   ScTxData({required Map<String, dynamic> transaction, required List<String> toSign})
       : _transaction = copyScTransaction(transaction),
-        toSign = List.of(toSign);
+        super(toSign);
 
   /// Restores transport data. Use [rebuild] before signing a deserialized transaction.
   factory ScTxData.fromJson(Map<String, dynamic> json) {
@@ -59,6 +58,7 @@ class ScTxData extends TxData {
 
   String get _payload => jsonEncode([transaction, toSign]);
 
+  @override
   void validateForSigning(Uint8List publicKey) {
     final inputs = transaction['siacoinInputs'];
     if (inputs is! List || inputs.length != toSign.length) throw StateError('Invalid SC signing inputs');
@@ -88,10 +88,9 @@ class ScTxData extends TxData {
     }
   }
 
+  @override
   void applySignatures(Uint8List publicKey, List<Uint8List> signatures) {
-    validateForSigning(publicKey);
-    checkScSignatures(publicKey, toSign, signatures);
-    final next = copyScTransaction(transaction);
+    final next = prepareScSignatureUpdate(this, publicKey, signatures);
     final inputs = next['siacoinInputs'] as List;
     for (var i = 0; i < signatures.length; i++) {
       inputs[i]['satisfiedPolicy']['signatures'] = [hex.encode(signatures[i])];

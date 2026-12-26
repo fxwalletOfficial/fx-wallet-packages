@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:convert/convert.dart' show hex;
 import 'package:crypto_wallet_util/src/transaction/scp/scp_lib.dart';
 import 'package:crypto_wallet_util/src/utils/blake2b.dart';
 
@@ -14,29 +15,25 @@ class ScpSigHash {
   /// Returns hex-encoded digests, one per signature entry.
   static List<String> computeDigests(ScpUnsignedTransaction tx) {
     tx.validateForDigest();
+    if (tx.transactionSignatures.isEmpty) return [];
+    if (tx.transactionSignatures.any((entry) => !entry.coveredFields.wholeTransaction)) {
+      throw StateError('ScpSigHash only supports coveredFields.wholeTransaction == true.');
+    }
+    final prefix = _encodeTransaction(tx);
     final digests = <String>[];
     for (final entry in tx.transactionSignatures) {
-      final digestBytes = _sigHash(tx, entry);
-      digests.add(_bytesToHex(digestBytes));
+      // The full transaction bytes precede the per-slot fields in the same hash.
+      final digest = Blake2b()
+        ..defaultUpdate(prefix)
+        ..defaultUpdate(_hexToBytes(entry.parentID))
+        ..defaultUpdate(_encodeInt(entry.publicKeyIndex))
+        ..defaultUpdate(_encodeInt(0)); // timelock
+      digests.add(hex.encode(digest.doFinal()));
     }
     return digests;
   }
 
-  /// Compute a single signing digest for the given [signatureEntry].
-  static Uint8List _sigHash(
-    ScpUnsignedTransaction txn,
-    ScpTransactionSignature signatureEntry,
-  ) {
-    // This implementation only covers the `wholeTransaction == true` case and
-    // assumes no file contracts / storage proofs / siafund elements (those are
-    // hardcoded as empty below). Anything else would silently produce a wrong
-    // digest, so fail loudly instead.
-    if (!signatureEntry.coveredFields.wholeTransaction) {
-      throw StateError(
-        'ScpSigHash only supports coveredFields.wholeTransaction == true.',
-      );
-    }
-
+  static Uint8List _encodeTransaction(ScpUnsignedTransaction txn) {
     final parts = <Uint8List>[];
 
     // siacoinInputs
@@ -72,21 +69,7 @@ class ScpSigHash {
       parts.add(_encodeArbitraryData(item));
     }
 
-    // Signature-specific fields
-    parts.add(_hexToBytes(signatureEntry.parentID));
-    parts.add(_encodeInt(signatureEntry.publicKeyIndex));
-    parts.add(_encodeInt(0)); // timelock
-
-    // Concatenate all parts and hash
-    final totalLength = parts.fold<int>(0, (sum, p) => sum + p.length);
-    final buf = Uint8List(totalLength);
-    var offset = 0;
-    for (final part in parts) {
-      buf.setRange(offset, offset + part.length, part);
-      offset += part.length;
-    }
-
-    return Blake2b.getBlake2bHash(buf, size: 32);
+    return _concat(parts);
   }
 
   /// Encode a single siacoin input: `[0x00, parentID, unlockConditions]`.
@@ -189,11 +172,6 @@ class ScpSigHash {
       result[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
     }
     return result;
-  }
-
-  /// Convert bytes to a hex string.
-  static String _bytesToHex(Uint8List bytes) {
-    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   /// Concatenate a list of byte arrays.

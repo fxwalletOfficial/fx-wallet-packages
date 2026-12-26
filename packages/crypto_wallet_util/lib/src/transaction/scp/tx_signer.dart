@@ -11,14 +11,7 @@ class ScpTxSigner extends TxSigner {
   ScpTxSigner(WalletType wallet, this.txData) : super(wallet: wallet);
 
   @override
-  ScpTxData sign() {
-    final signer = wallet;
-    if (signer is! SiaCoin) throw ArgumentError('SCP signing requires a SiaCoin wallet');
-    final key = signer.publicKey;
-    txData.validateForSigning(key);
-    txData.applySignatures(key, signScDigests(signer, txData.toSign));
-    return txData;
-  }
+  ScpTxData sign() => signScTransaction(wallet, txData, 'SCP');
 
   @override
   bool verify() {

@@ -6,14 +6,13 @@ import 'package:convert/convert.dart' show hex;
 import 'package:crypto_wallet_util/src/transaction/sc/signing.dart';
 import 'package:crypto_wallet_util/src/transaction/scp/scp_lib.dart';
 import 'package:crypto_wallet_util/src/transaction/scp/scp_sig_hash.dart';
-import 'package:crypto_wallet_util/src/type/tx_data_type.dart';
 import 'package:crypto_wallet_util/src/utils/hex.dart' show strip0xHex;
 
 /// SCP transaction, with one digest per signature slot in wire order.
-class ScpTxData extends TxData {
+class ScpTxData extends ScSigningData {
   Map<String, dynamic> _transaction;
+  @override
   Map<String, dynamic> get transaction => _transaction;
-  final List<String> toSign;
   List<ScpTransactionSignature> _entries;
   List<ScpTransactionSignature> get transactionSignatures => _entries;
 
@@ -25,8 +24,8 @@ class ScpTxData extends TxData {
     required List<String> toSign,
     List<ScpTransactionSignature> transactionSignatures = const [],
   })  : _transaction = copyScTransaction(ScpUnsignedTransaction.normalizeFields(transaction)),
-        toSign = List.of(toSign),
-        _entries = List.of(transactionSignatures);
+        _entries = List.of(transactionSignatures),
+        super(toSign);
 
   factory ScpTxData.fromJson(Map<String, dynamic> json) {
     final tx = (json['transaction_scp'] ?? json['transaction'] ?? json) as Map<String, dynamic>;
@@ -89,6 +88,7 @@ class ScpTxData extends TxData {
 
   String get _payload => jsonEncode([transaction, toSign, transactionSignatures]);
 
+  @override
   void validateForSigning(Uint8List publicKey) {
     if (_signed != null || toSign.isEmpty || toSign.length != transactionSignatures.length) throw StateError('Invalid SCP signing state');
     if (!toSign.every(isScDigest)) throw const FormatException('Invalid SCP digest');
@@ -111,10 +111,9 @@ class ScpTxData extends TxData {
     }
   }
 
+  @override
   void applySignatures(Uint8List publicKey, List<Uint8List> signatures) {
-    validateForSigning(publicKey);
-    checkScSignatures(publicKey, toSign, signatures);
-    final next = copyScTransaction(transaction);
+    final next = prepareScSignatureUpdate(this, publicKey, signatures);
     final slots = next['transactionSignatures'] as List;
     final entries = <ScpTransactionSignature>[];
     for (var i = 0; i < signatures.length; i++) {

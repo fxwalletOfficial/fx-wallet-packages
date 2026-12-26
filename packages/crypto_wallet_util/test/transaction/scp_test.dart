@@ -34,6 +34,31 @@ void main() async {
   });
 
   group('scp digest computation', () {
+    test('matches independent Python BLAKE2b vectors in signature slot order', () {
+      final raw = unsignedTx.toJson();
+      final id = '01' * 32;
+      final inputs = raw['siacoinInputs'] as List;
+      final slots = raw['transactionSignatures'] as List;
+      inputs.add(<String, dynamic>{...inputs.first, 'parentID': id});
+      slots.insert(0, ScpTransactionSignature(parentID: id).toJson());
+      final data = ScpTxData.fromUnsigned(raw, publicKey: wallet.publicKey);
+      expect(data.toSign, [
+        '3fe17334437ee56517b93598cd543fb975bc04ea1d8fb49ab55e2e64f0790065',
+        '4b35110f59280287ac6b3697ad3d654d898d3de27f2c13fa0c0488e194ec4785',
+      ]);
+    });
+
+    test('rejects negative and fractional base units for outputs and fees', () {
+      for (final value in ['-1', '1.5']) {
+        final output = ScpUnsignedTransaction.fromJson(unsignedJson);
+        output.siacoinOutputs[0] = ScpSiacoinOutput(value: value, unlockHash: output.siacoinOutputs.first.unlockHash);
+        final fee = ScpUnsignedTransaction.fromJson(unsignedJson)..minerFees[0] = value;
+        final error = value == '-1' ? throwsArgumentError : throwsFormatException;
+        expect(() => ScpSigHash.computeDigests(output), error);
+        expect(() => ScpSigHash.computeDigests(fee), error);
+      }
+    });
+
     final invalidChange = expectedAddress.replaceRange(75, 76, '9');
 
     test('rejects an invalid change checksum during output normalization', () {
@@ -82,6 +107,22 @@ void main() async {
   });
 
   group('scp sign & verify', () {
+    test('local and external signing preserve the reference amounts and reject a second write', () {
+      final local = ScpTxData.fromUnsigned(unsignedJson, publicKey: wallet.publicKey);
+      final external = ScpTxData.fromJson(jsonDecode(jsonEncode(local.toJson())));
+      final signer = ScpTxSigner(wallet, local);
+      signer.sign();
+      final signatures = [base64.decode(expectedSignatureBase64)];
+      external.applySignatures(wallet.publicKey, signatures);
+      expect(external.toSign, [expectedDigestHex]);
+      expect(external.toBroadcast(), local.toBroadcast());
+      expect(external.transaction['siacoinOutputs'], unsignedJson['siacoinOutputs']);
+      expect(external.transaction['minerFees'], unsignedJson['minerFees']);
+      expect(() => external.applySignatures(wallet.publicKey, signatures), throwsStateError);
+      expect(signer.sign, throwsStateError);
+      expect(external.toBroadcast(), local.toBroadcast());
+    });
+
     test('signs the digests and verifies with expected signature', () {
       final watch = Stopwatch()..start();
       final digests = ScpSigHash.computeDigests(unsignedTx);
