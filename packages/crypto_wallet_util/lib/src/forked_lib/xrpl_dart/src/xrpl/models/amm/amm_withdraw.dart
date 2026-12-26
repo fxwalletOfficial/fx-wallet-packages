@@ -139,7 +139,7 @@ class AMMWithdraw extends XRPTransaction {
     } else if (ePrice != null && amount == null) {
       return "Must set amount with ePrice";
     } else if (lpTokenIn != null && amount == null && !_isLpTokenMode) {
-      return "Must set at least lpTokenIn or amount";
+      return "Amount is required with LPTokenIn unless using tfLPToken";
     }
     return super.validate;
   }

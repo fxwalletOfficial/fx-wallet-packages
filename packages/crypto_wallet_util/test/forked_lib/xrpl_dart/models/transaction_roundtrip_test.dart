@@ -39,7 +39,10 @@ void main() {
 
   test('AMMWithdraw tfOneAssetLPToken still requires Amount', () {
     final transaction = XRPTransaction.fromXrpl({...withdrawal, 'Flags': 0x00200000});
-    expect(transaction.toXrpl, throwsArgumentError);
+    expect(
+      transaction.toXrpl,
+      throwsA(isA<ArgumentError>().having((error) => error.message, 'message', 'Amount is required with LPTokenIn unless using tfLPToken')),
+    );
   });
 
   test('XChainCreateBridge preserves the bridge and MinAccountCreateAmount', () {
