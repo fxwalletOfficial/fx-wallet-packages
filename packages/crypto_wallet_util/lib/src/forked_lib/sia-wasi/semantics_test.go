@@ -74,6 +74,12 @@ func mustJSON(t *testing.T, value any) json.RawMessage {
 	return b
 }
 
+func cloneSiacoinInputs(inputs []types.V2SiacoinInput) []types.V2SiacoinInput {
+	cloned := make([]types.V2SiacoinInput, len(inputs))
+	copy(cloned, inputs)
+	return cloned
+}
+
 func fullTransactionInputSigHashJSON(input []byte) (types.Hash256, error) {
 	var txn types.V2Transaction
 	if err := decodeStrictJSON(input, &txn); err != nil {
@@ -360,16 +366,20 @@ func TestTransferProfileCountAndParentBoundaries(t *testing.T) {
 	})
 	t.Run("zero parent ID", func(t *testing.T) {
 		txn := base
+		txn.SiacoinInputs = cloneSiacoinInputs(base.SiacoinInputs)
 		txn.SiacoinInputs[0].Parent.ID = types.SiacoinOutputID{}
-		if err := validateTransferProfile(txn); err == nil {
-			t.Fatal("expected zero parent ID to be rejected")
+		err := validateTransferProfile(txn)
+		if err == nil || !strings.Contains(err.Error(), "zero parent ID") {
+			t.Fatalf("expected zero parent ID rejection, got %v", err)
 		}
 	})
 	t.Run("duplicate parent ID", func(t *testing.T) {
 		txn := base
+		txn.SiacoinInputs = cloneSiacoinInputs(base.SiacoinInputs)
 		txn.SiacoinInputs = append(txn.SiacoinInputs, txn.SiacoinInputs[0])
-		if err := validateTransferProfile(txn); err == nil {
-			t.Fatal("expected duplicate parent ID to be rejected")
+		err := validateTransferProfile(txn)
+		if err == nil || !strings.Contains(err.Error(), "duplicates parent ID") {
+			t.Fatalf("expected duplicate parent ID rejection, got %v", err)
 		}
 	})
 }
