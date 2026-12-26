@@ -1,12 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto_wallet_util/src/transaction/sc/sc_wasm_bridge.dart'
     show loadScWasm;
 import 'package:crypto_wallet_util/transaction.dart';
 import 'package:test/test.dart';
+import 'package:wasd/wasd.dart' show CompileError;
 
 void main() {
+  const expectedDigest = 'c191c3f2478833e66eb8911038f7fbe4f1810ec16cb3f0628c0ccfe7a4bc2f4d';
   late ScUnsignedTransaction unsignedTx;
   late ScWasmIsolateBridge bridge;
 
@@ -29,9 +32,7 @@ void main() {
   test('computes the SC digest in the background worker', () async {
     final result = await bridge.processUnsignedTransaction(unsignedTx);
 
-    expect(result.toSign, [
-      'c191c3f2478833e66eb8911038f7fbe4f1810ec16cb3f0628c0ccfe7a4bc2f4d',
-    ]);
+    expect(result.toSign, [expectedDigest]);
   });
 
   test(
@@ -47,6 +48,53 @@ void main() {
     },
     timeout: Timeout(const Duration(seconds: 90)),
   );
+
+  test('a failed load does not block concurrent creation or a later retry', () async {
+    var attempts = 0;
+    Future<Uint8List> load() async {
+      if (++attempts == 1) throw StateError('asset unavailable');
+      return File('./lib/src/transaction/sc/sc.wasm').readAsBytes();
+    }
+
+    final failed = expectLater(ScTransactionBuilder.create(wasmLoader: load), throwsStateError);
+    final concurrent = await ScTransactionBuilder.create(wasmLoader: load);
+    addTearDown(concurrent.dispose);
+    await failed;
+
+    final retry = await ScTransactionBuilder.create(wasmLoader: load);
+    addTearDown(retry.dispose);
+    expect(attempts, 3);
+    expect(retry.wasmBridge, isNot(same(concurrent.wasmBridge)));
+    expect((await retry.build(unsignedTx)).toSign, [expectedDigest]);
+  });
+
+  test('a WASM startup failure leaves the same queue usable', () async {
+    final bytes = await File('./lib/src/transaction/sc/sc.wasm').readAsBytes();
+    final local = ScWasmIsolateBridge(bytes);
+    addTearDown(local.dispose);
+
+    final firstByte = bytes.first;
+    bytes[0] ^= 1;
+    await expectLater(local.processUnsignedTransaction(unsignedTx), throwsA(isA<CompileError>()));
+    bytes[0] = firstByte;
+
+    expect((await local.processUnsignedTransaction(unsignedTx)).toSign, [expectedDigest]);
+  });
+
+  test('disposing an owned bridge cancels queued work and lets the running request finish', () async {
+    final builder = await ScTransactionBuilder.create();
+    final running = builder.build(unsignedTx);
+    final queued = expectLater(builder.build(unsignedTx), throwsStateError);
+
+    // Let the first queue callback hand its bytes to the worker before disposal.
+    await Future<void>.value();
+    builder.dispose();
+    builder.dispose();
+
+    await expectLater(builder.build(unsignedTx), throwsStateError);
+    expect((await running).toSign, [expectedDigest]);
+    await queued;
+  });
 
   test('fails closed when every WASM loading path is unavailable', () async {
     var fileChecks = 0;
@@ -135,9 +183,7 @@ void main() {
 
     expect(builder.wasmBridge, isA<ScWasmIsolateBridge>());
     final result = await builder.build(unsignedTx);
-    expect(result.toSign, [
-      'c191c3f2478833e66eb8911038f7fbe4f1810ec16cb3f0628c0ccfe7a4bc2f4d',
-    ]);
+    expect(result.toSign, [expectedDigest]);
   });
 
   test(
@@ -155,9 +201,7 @@ void main() {
 
       final builder = await ScTransactionBuilder.create();
       final result = await builder.build(unsignedTx);
-      expect(result.toSign, [
-        'c191c3f2478833e66eb8911038f7fbe4f1810ec16cb3f0628c0ccfe7a4bc2f4d',
-      ]);
+      expect(result.toSign, [expectedDigest]);
     },
   );
 
@@ -188,9 +232,7 @@ void main() {
       firstBuilder.dispose();
 
       final result = await secondBuilder.build(unsignedTx);
-      expect(result.toSign, [
-        'c191c3f2478833e66eb8911038f7fbe4f1810ec16cb3f0628c0ccfe7a4bc2f4d',
-      ]);
+      expect(result.toSign, [expectedDigest]);
     },
   );
 }
