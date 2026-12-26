@@ -14,7 +14,7 @@ class XChainAddClaimAttestation extends XRPTransaction {
         publicKey = json["public_key"],
         otherChainSource = json["other_chain_source"],
         attestationRewardAccount = json["attestation_reward_account"],
-        attestationSignerAccount = json["attestation_reward_account"],
+        attestationSignerAccount = json["attestation_signer_account"],
         wasLockingChainSend =
             json["was_locking_chain_send"] == 0 ? false : true,
         super.json();

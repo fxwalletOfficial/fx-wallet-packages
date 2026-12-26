@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- XRPL transaction round trips now preserve `LPTokenIn` for AMM withdrawals, `MinAccountCreateAmount` for bridge creation, and distinct signer and reward accounts for both cross-chain attestations.
 - Wallet selection, private key imports and address validation now recognize mixed-case Kaspa and Karlsen names. Historical mnemonic recovery still uses the original spelling.
 - Wallet imports now isolate built-in defaults, including nested network parameters. Explicit settings remain live references.
 - SOL now checks the blockhash of each message and exports signatures only while the signed request is unchanged. Use `SolTxSigner.sign()` from `package:crypto_wallet_util/transaction.dart` instead of setting signature fields manually. Encoded keys must decode to 32 bytes. Instruction bytes must be in 0–255, with strings accepted only as decimal integers.

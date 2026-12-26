@@ -101,7 +101,7 @@ class AMMWithdraw extends XRPTransaction {
         ePrice = json["e_price"] == null
             ? null
             : CurrencyAmount.fromJson(json["e_price"]),
-        lpTokenIn = json["lp_token_out"] == null
+        lpTokenIn = json["lp_token_in"] == null
             ? null
             : IssuedCurrencyAmount.fromJson(json["lp_token_in"]),
         super.json();
