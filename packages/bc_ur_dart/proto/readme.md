@@ -11,7 +11,7 @@ Put `protoc` and `dart` on PATH. Install the generator once in a separate cache 
 PUB_CACHE="$PWD/.dart_tool/protoc-cache" bash proto/generate.sh --check
 ```
 
-The check generates into a temporary directory and compares the whole tree with `lib/src/gen/keystone`. To update bindings after editing a schema, repeat with `--write`. Review any stale files reported by the comparison. Do not hand-edit or format generated Dart.
+The check collects all `.proto` files under `proto/keystone` in sorted path order, generates into a temporary directory and compares the whole tree with `lib/src/gen/keystone`. After adding or editing a schema, repeat with `--write` to update bindings. Review any stale files reported by the comparison. Do not hand-edit or format generated Dart.
 
 On Windows, use the same versions and run the equivalent command in PowerShell from the package root. Use a fresh output directory for comparison.
 
@@ -20,7 +20,11 @@ $env:PUB_CACHE = "$PWD\.dart_tool\protoc-cache"
 dart pub global activate protoc_plugin 21.1.2
 protoc --version
 $out = New-Item -Type Directory -Path "$env:TEMP\keystone-$(New-Guid)"
-protoc --plugin="protoc-gen-dart=$env:PUB_CACHE\bin\protoc-gen-dart.bat" --dart_out="$out" --proto_path=proto keystone/base.proto keystone/payload.proto keystone/transaction.proto keystone/sign_transaction_result.proto keystone/chains/btc_transaction.proto keystone/chains/bch_transaction.proto keystone/chains/tron_transaction.proto
+$root = (Resolve-Path proto).Path
+[string[]]$schemas = Get-ChildItem "$root\keystone" -Recurse -File -Filter *.proto |
+  ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
+[Array]::Sort($schemas, [StringComparer]::Ordinal)
+protoc --plugin="protoc-gen-dart=$env:PUB_CACHE\bin\protoc-gen-dart.bat" --dart_out="$out" --proto_path=proto @schemas
 git diff --no-index -- lib/src/gen/keystone "$out\keystone"
 ```
 

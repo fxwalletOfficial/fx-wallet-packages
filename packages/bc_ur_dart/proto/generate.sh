@@ -20,10 +20,9 @@ fi
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-# Keep the input order stable because it determines generated import aliases.
-protoc --plugin="protoc-gen-dart=$PUB_CACHE/bin/protoc-gen-dart" --proto_path=proto --dart_out="$out" \
-  keystone/base.proto keystone/payload.proto keystone/transaction.proto keystone/sign_transaction_result.proto \
-  keystone/chains/btc_transaction.proto keystone/chains/bch_transaction.proto keystone/chains/tron_transaction.proto
+# Include every schema in a stable order for reproducible import aliases.
+(cd proto && find keystone -type f -name '*.proto' | LC_ALL=C sort) > "$out/schemas"
+protoc --plugin="protoc-gen-dart=$PUB_CACHE/bin/protoc-gen-dart" --proto_path=proto --dart_out="$out" "@$out/schemas"
 
 if [[ "$mode" == --write ]]; then
   mkdir -p lib/src/gen
