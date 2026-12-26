@@ -18,9 +18,13 @@ void main() async {
     expect(XRPHelper.xrpDecimalToDrop('0.000001'), BigInt.one);
     expect(XRPHelper.xrpDecimalToDrop('1.0000000'), BigInt.from(1000000));
     expect(XRPHelper.xrpDecimalToDrop('9007199254.740993'), BigInt.parse('9007199254740993'));
-    for (final value in ['0.0000001', '1.0000001', '-0.000001', '-1']) {
-      expect(() => XRPHelper.xrpDecimalToDrop(value), throwsFormatException, reason: value);
-    }
+  });
+
+  test('XRP decimal conversion retains legacy truncation and signed values outside signing', () {
+    expect(XRPHelper.xrpDecimalToDrop('0.0000001'), BigInt.zero);
+    expect(XRPHelper.xrpDecimalToDrop('1.0000001'), BigInt.from(1000000));
+    expect(XRPHelper.xrpDecimalToDrop('-0.000001'), -BigInt.one);
+    expect(XRPHelper.xrpDecimalToDrop('-1'), BigInt.from(-1000000));
   });
 
   group('test xrp signature', () {
@@ -35,6 +39,7 @@ void main() async {
       for (final field in ['Amount', 'Fee']) {
         for (final value in ['-1', '0.5']) {
           final data = XrpTxData.fromJson({...transactionJson['payment_xrp'], field: value});
+          expect(() => XrpSigningRequest(data, xrp.publicKey), throwsFormatException, reason: '$field=$value');
           expect(XrpTxSigner(xrp, data).sign, throwsFormatException, reason: '$field=$value');
           expect(data.isSigned, isFalse);
           expect(data.toBroadcast(), isEmpty);

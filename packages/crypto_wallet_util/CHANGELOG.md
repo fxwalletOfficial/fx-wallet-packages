@@ -11,7 +11,7 @@
 ### Fixed
 
 - One-shot and streaming BLAKE2b return the requested digest length. HNS uses the same unkeyed implementation in wallet and HD address derivation.
-- Cosmos bank transfers reject fractional base units. XRP rejects fractional drops and issued amounts that would change during serialization.
+- Cosmos bank transfers reject fractional base units. XRP signing rejects fractional drops and issued amounts that would change during serialization.
 - Wallet selection, private key imports and address validation now recognize mixed-case Kaspa and Karlsen names. Historical mnemonic recovery still uses the original spelling.
 - Wallet imports now isolate built-in defaults, including nested network parameters. Explicit settings remain live references.
 - SOL now checks the blockhash of each message and exports signatures only while the signed request is unchanged. Use `SolTxSigner.sign()` from `package:crypto_wallet_util/transaction.dart` instead of setting signature fields manually. Encoded keys must decode to 32 bytes. Instruction bytes must be in 0–255, with strings accepted only as decimal integers.
