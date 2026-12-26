@@ -1,4 +1,8 @@
-import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/type/chain_type.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/address.dart';
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show Bip32Type, NetworkType;
 
 /// Canonical BTCB2 chain identifier used by the transaction protocol.
 const String BTCB2_CHAIN_NAME = 'btcb2';

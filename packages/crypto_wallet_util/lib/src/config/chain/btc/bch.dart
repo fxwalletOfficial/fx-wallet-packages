@@ -1,4 +1,8 @@
-import 'package:crypto_wallet_util/crypto_utils.dart';
+import 'package:crypto_wallet_util/src/config/chain/type/chain_type.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/address.dart';
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show Bip32Type, NetworkType;
 
 /// Provide default config for **bch**, address type is [AddressType.BTC], bip44 path is [BCH_PATH].
 /// Testnet uses the bchtest CashAddr prefix and Bitcoin testnet version bytes.

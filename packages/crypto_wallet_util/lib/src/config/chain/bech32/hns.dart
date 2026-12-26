@@ -1,4 +1,11 @@
-import 'package:crypto_wallet_util/crypto_utils.dart';
+/// @docImport 'package:crypto_wallet_util/src/wallets/hns.dart';
+library;
+
+import 'package:crypto_wallet_util/src/config/chain/type/chain_type.dart';
+import 'package:crypto_wallet_util/src/config/constants/constants.dart';
+import 'package:crypto_wallet_util/src/type/wallet_type.dart';
+import 'package:crypto_wallet_util/src/utils/address.dart';
+import 'package:crypto_wallet_util/src/utils/bip32/bip32.dart' show Bip32Type, NetworkType;
 
 /// Provide default config for **hns**, address type is [AddressType.BECH32], bip44 path is [HNS_PATH].
 /// Testnet and mainnet share the different setting. Use [mainnet] to instantiate [HnsCoin].
