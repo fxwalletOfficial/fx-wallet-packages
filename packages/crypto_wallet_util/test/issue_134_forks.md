@@ -9,12 +9,22 @@
 | bitcoin_base_hd | [bitcoin_base 3.0.3](https://pub.dev/packages/bitcoin_base/versions/3.0.3/license)，23/23 同路径，BSD-3-Clause | `dc6cd89` 适配 blockchain_utils 6，`524db7b` 裁剪无用代码 | 58/814（7.1%） |
 | bitcoin_flutter | [bitcoin_flutter 2.0.2](https://pub.dev/packages/bitcoin_flutter/versions/2.0.2/license)，21/26 同路径，MIT | `c70484a` 测试网地址，`65b6614` 交易和见证序列化 | 839/1,721（48.8%） |
 | cosmos_dart | [Alan 0.41.4+1](https://pub.dev/packages/alan/versions/0.41.4%2B1/license)，363/364 同路径，MIT | `e6edce6` 重命名 CosmosCoin，`31c9991` 调整导出。见 [生成对照](issue_134_protobuf.md) | 303/10,258（3.0%） |
-| psbt | 最早可追溯到 `8956ff3`。上游版本及独立许可待确认 | `65b6614` 编解码和签名一致性，`90d1011` 前序输出校验与签名完整性 | 714/1,201（59.5%） |
+| psbt | SDK 1.0.18 已含源码，指向 noncelab/coconut_lib 0.6.x。上游 LICENSE 含 MIT 和 Commons Clause v1.0，原始提交待确认 | `65b6614` 编解码和签名一致性，`90d1011` 前序输出校验与签名完整性 | 714/1,201（59.5%） |
 | tweetnacl-dart | [tweetnacl 0.3.2](https://pub.dev/packages/tweetnacl/versions/0.3.2/license)，2/2 同路径，MIT | `0518b67` 引入，`7853541` 修正随机字节填充及长度检查 | 1,112/2,187（50.8%） |
 | xrpl_dart | [xrpl_dart 4.0.1](https://pub.dev/packages/xrpl_dart/versions/4.0.1/license)，146/146 同路径，4.0.0 也匹配。本地文件头含 ISC、BSD-3-Clause，`ans1_raw_encoder.dart` 标注 MIT | `dc6cd89` 适配地址、签名和二进制序列化依赖 | 749/3,109（24.1%） |
-| sia-wasi | `b36f789` 引入。[go.sia.tech/core v0.13.1](https://github.com/SiaFoundation/core/blob/v0.13.1/LICENSE) 为 MIT，桥接层来源见下 | `b96434a` 统一 WASI 和原生 V2 语义实现 | Go 语句 57.0% |
+| sia-wasi | `b36f789` 引入 Go 源码。依赖 [go.sia.tech/core v0.13.1](https://github.com/SiaFoundation/core/blob/v0.13.1/LICENSE) 为 MIT，桥接层来源及许可待确认 | `b96434a` 统一 WASI 和原生 V2 语义实现 | Go 语句 57.0% |
 
-`go.mod` 模块路径引用 `siacentral/sia-lite-wallet-web/wasi`。该项目 [根许可为 AGPL-3.0](https://github.com/siacentral/sia-lite-wallet-web/blob/master/LICENSE)，当前 [wasm/main.go](https://github.com/siacentral/sia-lite-wallet-web/blob/master/wasm/main.go) 使用不同入口。仅凭模块名无法认定本地桥接代码的来源或许可，需向原作者核实。上表不将 SDK 根 MIT 许可套用于所有分叉。
+### PSBT
+
+- **引入记录**　[变更日志](https://github.com/fxwalletOfficial/fx-wallet-packages/blob/fe83458da091d55cdbee3c72df9471d429b2e3a5/packages/crypto_wallet_util/CHANGELOG.md#L393-L416) 在 1.0.18 增加 PSBT 签名，1.1.0 记录分叉。核对 pub.dev 归档，1.0.0 至 1.0.17 的 `lib/src/forked_lib/psbt/` 下均无 Dart 源码。[1.0.18](https://pub.dev/api/archives/crypto_wallet_util-1.0.18.tar.gz) 的 `network/bitcoin_network.dart` 仍保留 `part of '../../coconut_lib.dart'`。
+- **上游对照**　比对当时已发布的 coconut_lib 0.6.0 至 0.8.1。仅统一换行后，SDK 1.0.18 的上述文件及 `utils/{converter,ecc,hash}.dart` 与 [0.6.2](https://pub.dev/api/archives/coconut_lib-0.6.2.tar.gz) 的 `lib/src/` 下对应文件一致。`transaction/partially_signed_bitcoin_transaction.dart` 第 476–625 行与 [Nonce Lab 源码第 527–676 行](https://github.com/noncelab/coconut_lib/blob/1447f2ca9b65eac075601b3bed61c3878d1ec092/lib/src/transaction/partially_signed_bitcoin_transaction.dart#L527-L676) 一致。这 150 行在所查 0.6.x 中均连续匹配，在 0.7.0 至 0.8.1 中未完整匹配。上游 0.6.0+1、0.6.1 和 0.6.2 的 13 个同路径文件在这三个版本间完全相同。未能取得旧仓库 `434f163` 之前的引入记录，无法锁定原版本或提交。
+- **许可与待决风险**　[Nonce Lab 的 LICENSE](https://pub.dev/packages/coconut_lib/versions/0.6.2/license) 在 MIT 后附 Commons Clause v1.0，要求保留版权、许可和附加条款通知。若产品或服务的价值全部或主要来自该软件功能，条款对有偿提供这类产品或服务设有限制。条款范围写为与 Coconut Wallet 关联的文件，需确认涵盖哪些移植文件、分发时应补哪些声明及实际使用是否触及该限制。
+
+### sia-wasi
+
+- **引入记录**　[#22](https://github.com/fxwalletOfficial/fx-wallet-packages/pull/22) 的 `sc.wasm` 已含 `main.signingState`、`main.unsignedV2TransactionJSON`，模块名以 `/wasm` 结尾，未见上游提交号。[b36f789](https://github.com/fxwalletOfficial/fx-wallet-packages/commit/b36f789367cc72bc8bb5e5871579964d336f962d) 新增 `transactions.go` 和 `main_cgo.go`，模块名以 `/wasi` 结尾。README 仅称从 Sia 官方代码精简，未标明原文件、版本或许可。同次提交的原生库经 `go version -m` 查到 SDK 父提交 `bac8555` 和 `vcs.modified=true`，无法据此定位上游。
+- **上游对照**　按 `go.mod` 的 `github.com/siacentral/sia-lite-wallet-web/wasi` 核对 SiaCentral 仓库。引入前的 [wasm/main.go](https://github.com/siacentral/sia-lite-wallet-web/blob/39ad46aaaa373cdbed7f25cfcfe87d41b46cf05f/wasm/main.go#L109-L149) 使用 JS 回调，和 [本地实现](https://github.com/fxwalletOfficial/fx-wallet-packages/blob/b36f789367cc72bc8bb5e5871579964d336f962d/packages/crypto_wallet_util/lib/src/forked_lib/sia-wasi/transactions.go#L11-L57) 有相同的 `WholeSigHash` 调用。查至 `39ad46a` 的主线历史，未找到 `wasi/` 目录记录，37 个版本的 `wasm/main.go` 均未找到 `unsignedV2TransactionJSON` 或 `process_sc_transaction`。
+- **许可与待决风险**　尚无法区分桥接代码是自行编写还是改写自第三方。需引入者确认原始文件、提交及授权。若复用了 SiaCentral 代码，需核实其 [AGPL-3.0](https://github.com/siacentral/sia-lite-wallet-web/blob/39ad46aaaa373cdbed7f25cfcfe87d41b46cf05f/LICENSE) 对分发和提供源码的要求。SDK 与 core 的 MIT 许可均不足以确定桥接层的许可。
 
 ## 定向覆盖率
 
