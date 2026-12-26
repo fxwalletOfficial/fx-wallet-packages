@@ -36,6 +36,18 @@ void main() async {
         String signature = psbtSinger.sign();
 
         expect(signature, transactionJson["fl_signature"]);
+        expect(psbtSinger.sign(), signature);
+        final restored = BtcTransferInfo.fromJson({...txData, 'origin': tx.origin.toJson()});
+        expect(restored.txType, tx.txType);
+        expect(PSBTSigner.serializeTxToPsbtData(restored), psbt);
+        expect(PSBTSigner(transactionJson['hd_signature'], restored).sign(), signature);
+        final original = PsbtTxData.fromHash(tx.origin.hex);
+        final canonical = PsbtTxData.fromHash(psbt);
+        expect(canonical.psbt.unsignedTransaction!.serialize(), original.psbt.unsignedTransaction!.serialize());
+        // Both historical samples are self-transfers. The first output is the displayed payment.
+        final expected = tx.txType == BtcTxType.TAPROOT ? (1000, 2780) : (10000, 1011);
+        expect((original.transferAmount, original.fee), expected);
+        expect((canonical.transferAmount, canonical.fee), expected);
       });
 
       test('test psbt to transaction conversion', () async {
