@@ -2,9 +2,10 @@ import '../cosmos_dart.dart';
 
 /// Contains the data of a specific coin amount.
 extension CoinExt on CosmosCoin {
-  static final _baseUnits = RegExp(r'^[0-9]+$');
-
-  bool get isPositive => _baseUnits.hasMatch(amount) && BigInt.parse(amount) > BigInt.zero;
+  bool get isPositive {
+    if (amount.isEmpty == true) return false;
+    return double.parse(amount) > 0;
+  }
 
   bool get isValid {
     return validate() == null;
@@ -18,7 +19,7 @@ extension CoinExt on CosmosCoin {
     }
 
     if (!isPositive) {
-      return Exception('invalid coin amount: $amount');
+      return Exception('negative coin amount: $amount');
     }
 
     return null;

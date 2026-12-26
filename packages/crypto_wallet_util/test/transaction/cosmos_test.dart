@@ -57,10 +57,19 @@ void main() {
     expect(request.applySignature(valid), CosmosTxSigner(wallet, data).sign());
   });
 
+  test('Cosmos coin helpers retain their numeric parsing outside signing', () {
+    for (final amount in ['1.5', '1e3']) {
+      final coin = CosmosCoin(denom: 'uatom', amount: amount);
+      expect(coin.isPositive, isTrue);
+      expect(coin.isValid, isTrue);
+    }
+    expect(() => CosmosCoin(denom: 'uatom', amount: 'bad').isValid, throwsFormatException);
+  });
+
   test('Cosmos checks bank amounts and fees in integer base units before signing', () {
     for (final amount in ['0', '-1', '0.1', '1.000001', '1e6', 'Infinity', 'not a number', '']) {
-      expect(CosmosCoin(denom: 'uatom', amount: amount).isValid, isFalse);
       final data = transfer(amount);
+      expect(() => CosmosSigningRequest(data, wallet.publicKey), throwsFormatException, reason: amount);
       expect(CosmosTxSigner(wallet, data).sign, throwsFormatException);
       expect(data.isSigned, isFalse);
     }
@@ -69,8 +78,12 @@ void main() {
     expect(() => CosmosSigningRequest(transfer('1', fee: Fee()), wallet.publicKey), throwsException);
     expect(() => CosmosSigningRequest(transfer('1', fee: Fee(gasLimit: 0.toInt64())), wallet.publicKey), throwsException);
     expect(() => CosmosSigningRequest(CosmosTxData(msgs: [], data: account), wallet.publicKey), throwsFormatException);
-    final fee = Fee(gasLimit: 30.toInt64(), amount: [CosmosCoin(denom: 'uatom', amount: '-1')]);
-    expect(() => CosmosSigningRequest(transfer('1', fee: fee), wallet.publicKey), throwsFormatException);
+    final fee = Fee(gasLimit: 30.toInt64(), amount: [CosmosCoin(denom: 'uatom', amount: '0')]);
+    expect(() => CosmosSigningRequest(transfer('1', fee: fee), wallet.publicKey), returnsNormally);
+    for (final amount in ['-1', '0.1', '1e3']) {
+      fee.amount.single.amount = amount;
+      expect(() => CosmosSigningRequest(transfer('1', fee: fee), wallet.publicKey), throwsFormatException, reason: amount);
+    }
     final multi = MsgMultiSend(
       inputs: [Input(coins: [CosmosCoin(denom: 'uatom', amount: '1')])],
       outputs: [Output(coins: [CosmosCoin(denom: 'uatom', amount: '0.1')])],

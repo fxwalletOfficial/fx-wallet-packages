@@ -27,6 +27,7 @@ class CosmosTxSigner extends TxSigner {
 
 /// A single Cosmos transaction prepared for a local or external signer. Holds no wallet.
 final class CosmosSigningRequest {
+  static final _baseUnits = RegExp(r'^[0-9]+$');
   final Uint8List _key;
   final SignerData _signer;
   late final TxBuilder _builder;
@@ -80,7 +81,9 @@ final class CosmosSigningRequest {
     for (final coin in coins) {
       // IBC and token factory denoms are case-sensitive and can contain slashes.
       if (coin.denom.isEmpty || coin.denom.contains(RegExp(r'\s'))) throw const FormatException('Invalid Cosmos denom');
-      if (!coin.isPositive && !(fee && coin.amount == '0')) throw const FormatException('Invalid Cosmos base units');
+      final amount = coin.amount;
+      if (fee && amount == '0') continue;
+      if (!_baseUnits.hasMatch(amount) || BigInt.parse(amount) <= BigInt.zero) throw const FormatException('Invalid Cosmos base units');
     }
   }
 
