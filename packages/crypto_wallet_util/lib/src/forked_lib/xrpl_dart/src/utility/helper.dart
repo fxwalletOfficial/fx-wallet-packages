@@ -34,10 +34,11 @@ class XRPHelper {
     return rippleTime;
   }
 
-  /// Method to convert XRP decimal to drop
+  /// Convert an XRP amount without silently discarding a fraction of a drop.
   static BigInt xrpDecimalToDrop(String decimal) {
-    final parse = BigRational.parseDecimal(decimal);
-    return (parse * _xrpDecimal).toBigInt();
+    final drops = BigRational.parseDecimal(decimal) * _xrpDecimal;
+    if (drops.isNegative || drops.denominator != BigInt.one) throw const FormatException('Expected a non-negative whole number of drops');
+    return drops.numerator;
   }
 
   /// This asynchronous function fetches the reserve fee from an XRPL server.
