@@ -31,7 +31,7 @@ void main() {
   });
 
   group('case-insensitive address validation', () {
-    for (final name in ['sol', 'trx', 'xrp', 'fil']) {
+    for (final name in ['sol', 'trx', 'xrp', 'fil', 'nano']) {
       test('$name validates the same samples for uppercase and mixed-case names', () {
         final data = jsonData['example'].singleWhere((row) => row['name'] == name);
         for (final spelling in [name.toUpperCase(), '${name[0].toUpperCase()}${name.substring(1)}']) {

@@ -157,3 +157,16 @@ const ALGO_PATH = "m/44'/283'/0'/0'/0'";
 
 /// ALGO_REG : ```^[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$```
 const String ALGO_REG = r'^[abcdefghijklmnopqrstuvwxyz234567]+$';
+
+/// NANO_PATH: "m/44'/165'/0'"; only hardened paths are defined.
+const NANO_PATH = "m/44'/165'/0'";
+
+/// NANO_PREFIX: nano;
+const NANO_PREFIX = 'nano';
+
+/// NANO_LEGACY_PREFIX: xrb;
+const NANO_LEGACY_PREFIX = 'xrb';
+
+/// NANO_ADDRESS_REG: ```^(nano_|xrb_)[13][13456789abcdefghijkmnopqrstuwxyz]{59}$```
+const String NANO_ADDRESS_REG =
+    r'^(nano_|xrb_)[13][13456789abcdefghijkmnopqrstuwxyz]{59}$';

@@ -77,7 +77,7 @@ class DefaultChain extends ConfChain {
   }
 
   static bool Function(String)? _addressValidator(String? name, {required bool testnet}) {
-    if (!const {'sol', 'trx', 'xrp'}.contains(name)) return null;
+    if (!const {'sol', 'trx', 'xrp', 'nano'}.contains(name)) return null;
 
     return (address) {
       for (final chain in chainConfigs) {

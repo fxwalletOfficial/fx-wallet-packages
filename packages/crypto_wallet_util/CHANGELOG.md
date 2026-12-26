@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+
+- Nano (XNO) chain configuration (`NANOChain`) with address validation in
+  `AddressUtils.checkNanoAddress`: `nano_` addresses and the legacy `xrb_`
+  prefix, the Nano base32 alphabet and the 5-byte BLAKE2b public-key checksum.
+
 ### Changed
 
 - Local SOL signing and verification with `SolTxSigner` and `SolTxSignerV2` now require a `SolCoin`. Use `SolanaTransaction.addSignature()` for externally produced signatures. Both entry points validate the message before asking the wallet to sign, including the optional initialization message in the legacy flow.

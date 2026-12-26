@@ -98,6 +98,7 @@ offers a caller-supplied native FFI bridge.
   - SOL
   - ALEO
   - TON
+  - NANO
   - APTOS
   - DOT
   - NEAR
