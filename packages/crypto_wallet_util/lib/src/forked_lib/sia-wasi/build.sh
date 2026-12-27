@@ -56,7 +56,7 @@ echo "Building for $OS/$ARCH -> $OUTPUT_FILE"
 
 # Build the dynamic library
 CGO_ENABLED=1 GOOS="$OS" GOARCH="$ARCH" go build \
-  -buildmode=c-shared \
+  -trimpath -buildvcs=false -buildmode=c-shared \
   -o "$OUTPUT_FILE" \
   -ldflags="-s -w" \
   .

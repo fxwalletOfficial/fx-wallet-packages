@@ -9,6 +9,9 @@
 
 ### Changed
 
+- Included the PSBT and Sia third-party notices in [LICENSE](LICENSE).
+  Rebuilt the SC WASM asset and native test library under the FxWallet Go
+  module path with Go 1.24.4. The signing APIs and wire formats are unchanged.
 - Cosmos and XRP now share transaction preparation and verified signature attachment between local and external signing. See [signing requests](test/issue_132_signing.md) for examples and stricter amount checks. SC and SCP retain their existing signing APIs and wire formats.
 - Chain settings and address checks now import their dependencies directly. Removed a redundant XRPL RPC self-export. The seven public entry points are unchanged.
 - Local SOL signing and verification with `SolTxSigner` and `SolTxSignerV2` now require a `SolCoin`. Use `SolanaTransaction.addSignature()` for externally produced signatures. Both entry points validate the message before asking the wallet to sign, including the optional initialization message in the legacy flow.

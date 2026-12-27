@@ -88,4 +88,6 @@ Each package has its own README and issue tracker. For questions or bugs, please
 
 ## 📜 License
 
-MIT License. See [LICENSE](./LICENSE) for details.
+FxWallet code is distributed under the [MIT License](./LICENSE). Third-party
+code retains its own terms. See the [crypto_wallet_util notices](./packages/crypto_wallet_util/LICENSE)
+for the PSBT Commons Clause and the Sia dependencies.

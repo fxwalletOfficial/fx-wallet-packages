@@ -1,4 +1,4 @@
-module github.com/siacentral/sia-lite-wallet-web/wasi
+module github.com/fxwalletOfficial/fx-wallet-packages/packages/crypto_wallet_util/lib/src/forked_lib/sia-wasi
 
 go 1.24.2
 

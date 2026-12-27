@@ -7,6 +7,23 @@ signing, verification, and encoding utilities for wallet applications. SC
 transaction support uses the bundled WebAssembly asset by default and also
 offers a caller-supplied native FFI bridge.
 
+## Third-party notices
+
+Keep the [complete license notices](LICENSE) with source and binary distributions.
+Flutter includes the package license in its application notices.
+
+- **Bitcoin PSBT**. Portions of `lib/src/forked_lib/psbt/` match Nonce Lab's
+  `coconut_lib` 0.6.x. These portions carry MIT **with Commons Clause v1.0**.
+  This limits paid offerings whose value derives entirely or substantially
+  from that software. The exact upstream revision is unknown.
+  Matching code includes `network/bitcoin_network.dart`, `utils/address_type.dart`,
+  `utils/converter.dart` and the following files under `transaction/`:
+  `partially_signed_bitcoin_transaction.dart`, `script_public_key.dart`,
+  `script_signature.dart`, `transaction.dart`, `transaction_input.dart`
+  and `transaction_output.dart`.
+- **Sia**. The notices cover Sia core, frand and Go dependencies used to
+  build the [SC bridge](lib/src/forked_lib/sia-wasi/README.md) and its WASM asset.
+
 ## Features
 
 ### **Support wallet:**
