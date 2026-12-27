@@ -8,7 +8,7 @@ OUTPUT_FILE="$SCRIPT_DIR/../../transaction/sc/sc.wasm"
 cd "$SCRIPT_DIR"
 echo "Building SC WASI module -> $OUTPUT_FILE"
 CGO_ENABLED=0 GOOS=wasip1 GOARCH=wasm go build \
-  -buildmode=c-shared \
+  -trimpath -buildvcs=false -buildmode=c-shared \
   -o "$OUTPUT_FILE" \
   -ldflags="-s -w" \
   .

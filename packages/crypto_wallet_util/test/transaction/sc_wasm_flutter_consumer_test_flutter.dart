@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void run() {
   test(
-    'loads the package asset from a consuming Flutter app',
+    'bundles third-party notices and loads the SC asset in a consuming Flutter app',
     () async {
       TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -35,17 +35,30 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 ''');
+      await File(
+        'LICENSE',
+      ).copy('${fixtureDirectory.path}/expected-license.txt');
       await Directory('${fixtureDirectory.path}/test').create();
       await File('${fixtureDirectory.path}/test/asset_test.dart').writeAsString(
         """
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto_wallet_util/transaction.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('bundles the SDK third-party notices', () async {
+    final asset = await rootBundle.load('NOTICES.Z');
+    final notices = utf8.decode(gzip.decode(Uint8List.sublistView(asset)));
+    final license = File('expected-license.txt').readAsStringSync();
+    expect(notices, contains(license));
+  });
+
   test('builds without a source-relative WASM file or custom loader', () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
     final unsignedTx = ScUnsignedTransaction.fromJson(
       jsonDecode(r'''${jsonEncode(unsignedJson)}''')
           as Map<String, dynamic>,

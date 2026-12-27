@@ -6,7 +6,7 @@
 
 ## 环境要求
 
-- Go 1.24 或更高版本（CGO 需要本机 C 工具链）
+- `go.mod` 要求 Go 1.24.2 或更高版本。复建本次产物使用 Go 1.24.4，CGO 需要本机 C 工具链。
 
 ## 文件说明
 
@@ -20,7 +20,13 @@
 
 ## 构建
 
+两个脚本均使用 `-trimpath -buildvcs=false`，避免将本机源码路径或仓库状态写入产物。
+更新 Go 或依赖版本时，核对目标平台实际使用的依赖，同步更新 [SDK 许可声明](../../../../LICENSE)。
+
 ```bash
+go mod verify
+go test ./...
+CGO_ENABLED=0 GOOS=wasip1 GOARCH=wasm go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' . | sort -u
 ./build.sh
 ./build_wasm.sh
 ```
