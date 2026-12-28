@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `AleoNode.latestHeight()` now requests `block/height/latest` under the configured
+  network. The old route returned HTTP 404 on the v2 API and blocked fee authorization.
+
 ### Changed
 
 - `AleoProgram.contractExecution` / `contractFeeExecution` are now **authorize-only**

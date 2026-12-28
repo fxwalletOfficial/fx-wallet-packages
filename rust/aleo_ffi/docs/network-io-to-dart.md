@@ -143,7 +143,7 @@ cache (see "Proving parameters"). The other 7 new exports (the four helpers,
 
 So the node provides exactly **four** kinds of data:
 
-1. **block height** (`latest/height`) — `u32`.
+1. **block height** (`block/height/latest`) — `u32`.
 2. **state root** (`latest/stateRoot`).
 3. **state paths** for a set of commitments (`statePaths?commitments=…`) — only
    for record-spending (private / private-fee / join) flows.

@@ -49,11 +49,20 @@ void main() {
           requestTimeout: timeout ?? const Duration(seconds: 5),
           parseImports: imports);
 
-  test('latestHeight parses a bare integer body', () async {
-    node.handler = (req) => _reply(req, '123456');
-    expect(await aleo().latestHeight(), 123456);
-    expect(node.seen.single.uri.path, '/testnet/latest/height');
-  });
+  for (final network in ['mainnet', 'testnet']) {
+    test('latestHeight reads the v2 block height for $network', () async {
+      // A permissive stub hid a 404 on the old route during fee authorization.
+      final path = '/v2/$network/block/height/latest';
+      node.handler = (req) => req.method == 'GET' && req.uri.path == path
+          ? _reply(req, '25461208')
+          : _reply(req, 'Not found', status: 404);
+      final client = AleoNode('${node.url}/v2/', network: network);
+      addTearDown(client.close);
+
+      expect(await client.latestHeight(), 25461208);
+      expect(node.seen.single.uri.path, path);
+    });
+  }
 
   test('latestStateRoot strips the surrounding JSON quotes', () async {
     const root = 'sr1dz06ur5spdgzkguh4pr42mvft6u3nwsg5drh9rdja9v8jpcz3czsls9geg';
