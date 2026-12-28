@@ -112,7 +112,7 @@ class AleoNode {
   /// `latest/stateRoot` is a single `sr1…` string.
   static const int maxStateRootBytes = 256;
 
-  /// `latest/height` is a small decimal; bound it generously anyway.
+  /// `block/height/latest` is a small decimal; bound it generously anyway.
   static const int maxHeightBytes = 64;
 
   /// `MAX_IMPORT_PROGRAMS` — the program-count cap on one import closure.
@@ -165,7 +165,7 @@ class AleoNode {
 
   /// Current block height — selects the consensus version proving pins.
   Future<int> latestHeight() async {
-    final body = await _getWithRetry('latest/height', maxBytes: maxHeightBytes);
+    final body = await _getWithRetry('block/height/latest', maxBytes: maxHeightBytes);
     final height = int.tryParse(_unquote(body));
     // Block heights are u32 on-chain and are marshalled to the FFI as Uint32; a
     // value past u32::MAX is a lying/buggy node and would silently truncate to a
@@ -173,7 +173,7 @@ class AleoNode {
     // at the trust boundary rather than let it through.
     if (height == null || height < 0 || height > 0xFFFFFFFF) {
       throw AleoNodeException(
-          'latest/height out of u32 range or non-integer: $body');
+          'block/height/latest out of u32 range or non-integer: $body');
     }
     return height;
   }
