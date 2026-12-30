@@ -6,6 +6,8 @@
 - Nano (XNO) chain configuration (`NANOChain`) with address validation in
   `AddressUtils.checkNanoAddress`: `nano_` addresses and the legacy `xrb_`
   prefix, the Nano base32 alphabet and the 5-byte BLAKE2b public-key checksum.
+- Nano (XNO) wallet (`NanoCoin`, `Wallet.NANO`): BIP39 + SLIP-10 keys on
+  `m/44'/165'/0'`, Ed25519-Blake2b public keys and signatures, `nano_` addresses.
 
 ### Changed
 

@@ -183,6 +183,14 @@
       "public_key": "029ddfa27bd4a6acfac25d125236869ccc6a70e1bde0af8dbd1ebceed4342c56f7",
       "address": "bc1pyxuwkvmyvevr2kyyyjv4hmq92a85lafpkrvwzragj67ha9k02lss8j8wfz",
       "message": "38e5964a21983da4361f4cffc0e73b94c9e3bc7d8d582f12eec64a38e0b1b4dc"
+    },
+    {
+      "name": "nano",
+      "mnemonic": "edge defense waste choose enrich upon flee junk siren film clown finish luggage leader kid quick brick print evidence swap drill paddle truly occur",
+      "private_key": "13b4f22a0473da0e02da362856df37075c4d54ab2fa53aad7794ea3194702f0d",
+      "public_key": "fbd0b25daa2ca0306440524f1cfb4d1f96cb5faa9c739657789325b0873e44f5",
+      "address": "nano_3yyipbgtnd7183k61nkh5mxnt9wpsfhto95mksdqj6s7p45mwj9osai7asad",
+      "message": "991cf190094c00f0b68e2e5f75f6bee95a2e0bd93ceaa4a6734db9f19b728948"
     }
   ]
 }

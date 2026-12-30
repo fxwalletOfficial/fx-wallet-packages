@@ -21,3 +21,4 @@ export 'src/wallets/btcb2.dart';
 export 'src/wallets/doge.dart';
 export 'src/wallets/ltc.dart';
 export 'src/wallets/bch.dart';
+export 'src/wallets/nano.dart';

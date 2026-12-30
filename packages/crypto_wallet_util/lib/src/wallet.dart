@@ -38,6 +38,7 @@ enum Wallet {
   LTC,
   BCH,
   TAPROOT,
+  NANO,
   NONE,
 }
 
@@ -155,6 +156,8 @@ Future<WalletType> _deriveMnemonicWallet(Wallet wallet, String coin, String mnem
       return BchCoin.fromMnemonic(mnemonic, setting);
     case Wallet.TAPROOT:
       return BtcCoin.fromMnemonic(mnemonic, walletSetting, true);
+    case Wallet.NANO:
+      return NanoCoin.fromMnemonic(mnemonic, setting);
   }
 }
 
@@ -235,6 +238,8 @@ WalletType getPrivateKeyWallet(
       return BchCoin.fromPrivateKey(privateKey, setting);
     case Wallet.TAPROOT:
       return BtcCoin.fromPrivateKey(privateKey, walletSetting, true);
+    case Wallet.NANO:
+      return NanoCoin.fromPrivateKey(privateKey, setting);
   }
 }
 
